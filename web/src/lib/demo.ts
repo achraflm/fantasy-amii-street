@@ -321,7 +321,7 @@ export function buildDemo(now: number): DemoData {
       const list = [...ids];
       const coach = allCoaches[Math.floor(rand() * allCoaches.length)]?.id ?? null;
       const cost = list.reduce((s, id) => s + players.find((p) => p.id === id)!.price, 0);
-      if (cost <= BUDGET) return { starters: list.slice(0, 5), sub: list[5], coach };
+      if (cost <= BUDGET) return { starters: list.slice(0, 5), sub: list[5], coach, captain: list[0] };
     }
   };
   const CREW = ["Drari", "Wlad", "Les Lions", "Titans", "Atlas", "Requins", "Les Fennecs", "Bolides", "Phénix", "Casa"];
@@ -338,10 +338,12 @@ export function buildDemo(now: number): DemoData {
     const teamPlayers = players.filter((p) => p.team_id === `t-${short}`).sort((a, b) => a.price - b.price);
     return (teamPlayers.find((p) => p.position === position) ?? teamPlayers[0]).id;
   };
+  const defaultStarters = [cheapest("ath", "PLAYER"), cheapest("cel", "PLAYER"), cheapest("azz", "PLAYER"), cheapest("nex", "PLAYER"), cheapest("egl", "GK")];
   const defaultSquad: Squad = {
-    starters: [cheapest("ath", "PLAYER"), cheapest("cel", "PLAYER"), cheapest("azz", "PLAYER"), cheapest("nex", "PLAYER"), cheapest("egl", "GK")],
+    starters: defaultStarters,
     sub: cheapest("blu", "PLAYER"),
     coach: cheapest("mog", "COACH"),
+    captain: defaultStarters[0],
   };
 
   return { teams, players, phases, matches, events, managers, defaultSquad };

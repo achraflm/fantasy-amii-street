@@ -158,6 +158,9 @@ export default function ProfileScreen() {
             Seuls les titulaires et l&apos;entraîneur marquent des points. L&apos;équipe se verrouille à la deadline de chaque phase, puis tu peux la modifier pour la suivante.
           </p>
           <p>
+            <strong className="text-chalk">Capitaine (C) :</strong> choisis 1 capitaine parmi tes 5 titulaires — ses points sont <strong className="text-marker">doublés (×2)</strong>.
+          </p>
+          <p>
             <strong className="text-chalk">Transferts :</strong> 1 transfert gratuit par journée, cumulable jusqu&apos;à <strong className="text-chalk">5 transferts max</strong> si non utilisé (les échanges titulaires ↔ banc sont gratuits). Chaque transfert supplémentaire coûte <strong className="text-spray">-4 pts</strong>.
           </p>
           <p>

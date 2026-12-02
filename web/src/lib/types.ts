@@ -64,6 +64,8 @@ export interface Squad {
   starters: (string | null)[];
   sub: string | null;
   coach?: string | null;
+  /** ID du titulaire choisi capitaine (points doublés ×2). */
+  captain?: string | null;
   transfers_made?: number;
   transfer_cost?: number;
 }

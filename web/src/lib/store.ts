@@ -40,7 +40,7 @@ export interface AppState {
   toast: Toast | null;
 }
 
-const STORAGE_KEY = "fas:v6";
+const STORAGE_KEY = "fas:v7";
 type TeamEdit = Pick<Team, "id" | "logo_url" | "kit_primary_color" | "kit_secondary_color">;
 interface Saved extends Pick<AppState, "squads" | "user" | "teamName" | "players" | "scoring"> {
   teamEdits: TeamEdit[];
@@ -161,13 +161,13 @@ async function loadUserAndSquads() {
 
   const { data: squadRows } = await supabase
     .from("fantasy_squads")
-    .select("id, phase_id, transfers_made, transfer_cost, fantasy_squad_players(player_id, is_starter)")
+    .select("id, phase_id, transfers_made, transfer_cost, fantasy_squad_players(player_id, is_starter, is_captain)")
     .eq("user_id", authUser.id);
 
   const playerById = new Map((state?.players ?? []).map((p) => [p.id, p]));
   const squads: Record<string, Squad> = {};
   for (const row of squadRows ?? []) {
-    const picks = (row.fantasy_squad_players as { player_id: string; is_starter: boolean }[] | null) ?? [];
+    const picks = (row.fantasy_squad_players as { player_id: string; is_starter: boolean; is_captain?: boolean }[] | null) ?? [];
     const starterIds = picks.filter((p) => p.is_starter).map((p) => p.player_id);
     const coachId = starterIds.find((id) => playerById.get(id)?.position === "COACH") ?? null;
     const onPitch = starterIds.filter((id) => id !== coachId);
@@ -181,10 +181,12 @@ async function loadUserAndSquads() {
       gkId ?? fieldIds[4] ?? null,
     ];
     const sub = picks.find((p) => !p.is_starter)?.player_id ?? null;
+    const captain = picks.find((p) => p.is_starter && p.is_captain && onPitch.includes(p.player_id))?.player_id ?? starters[0] ?? null;
     squads[row.phase_id] = {
       starters,
       sub,
       coach: coachId,
+      captain,
       transfers_made: row.transfers_made ?? 0,
       transfer_cost: row.transfer_cost ?? 0,
     };
@@ -383,14 +385,17 @@ export function saveSquad(phaseId: string, squad: Squad) {
   const free = freeTransfersForPhase(state, phaseId);
   const transfers_made = countTransfers(prevPhaseSquad, squad);
   const transfer_cost = free === null ? 0 : transferPenalty(transfers_made, free);
-  const enriched: Squad = { ...squad, transfers_made, transfer_cost };
+  const captain = squad.captain && squad.starters.includes(squad.captain) ? squad.captain : (squad.starters.find(Boolean) ?? null);
+  const enriched: Squad = { ...squad, captain, transfers_made, transfer_cost };
   set({ squads: { ...state.squads, [phaseId]: enriched } });
 
   if (!HAS_SUPABASE) return;
   const playersPayload = [
-    ...squad.starters.filter((id): id is string => Boolean(id)).map((player_id) => ({ player_id, is_starter: true })),
-    ...(squad.coach ? [{ player_id: squad.coach, is_starter: true }] : []),
-    ...(squad.sub ? [{ player_id: squad.sub, is_starter: false }] : []),
+    ...squad.starters
+      .filter((id): id is string => Boolean(id))
+      .map((player_id) => ({ player_id, is_starter: true, is_captain: player_id === captain })),
+    ...(squad.coach ? [{ player_id: squad.coach, is_starter: true, is_captain: false }] : []),
+    ...(squad.sub ? [{ player_id: squad.sub, is_starter: false, is_captain: false }] : []),
   ];
 
   void createClient()
@@ -796,10 +801,14 @@ export function transferPenalty(transfers: number, freeTransfers = 1): number {
   return Math.max(0, transfers - freeTransfers) * 4;
 }
 
-/** Seuls les titulaires et l'entraîneur rapportent des points, moins l'éventuelle pénalité de transferts. */
+/** Seuls les titulaires (×2 pour le capitaine) et l'entraîneur rapportent des points, moins la pénalité de transferts. */
 export function squadPoints(s: AppState, squad: Squad | undefined, phaseId: string) {
   if (!squad) return 0;
-  const startersPts = squad.starters.reduce((sum, id) => sum + (id ? playerPoints(s, id, phaseId) : 0), 0);
+  const startersPts = squad.starters.reduce((sum, id) => {
+    if (!id) return sum;
+    const pts = playerPoints(s, id, phaseId);
+    return sum + (id === squad.captain ? pts * 2 : pts);
+  }, 0);
   const coachPts = squad.coach ? playerPoints(s, squad.coach, phaseId) : 0;
   return startersPts + coachPts - (squad.transfer_cost ?? 0);
 }
@@ -818,6 +827,7 @@ export function squadError(s: AppState, squad: Squad): string | null {
   const index = getIndex(s);
   const gkStarters = squad.starters.filter((id) => id && index.player.get(id)?.position === "GK").length;
   if (gkStarters !== 1) return "Tu dois aligner exactement 1 gardien titulaire (et 4 joueurs de champ).";
+  if (!squad.captain || !squad.starters.includes(squad.captain)) return "Choisis un capitaine (C) parmi tes 5 titulaires.";
   if (squad.coach && index.player.get(squad.coach)?.position !== "COACH") return "Choisis un entraîneur valide.";
   if (squadCost(s, squad) > BUDGET) return `Ton équipe dépasse le budget de ${BUDGET} M.`;
   return null;

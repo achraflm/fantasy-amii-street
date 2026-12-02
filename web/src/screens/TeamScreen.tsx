@@ -29,7 +29,7 @@ import {
 import type { EventType, Phase, Squad } from "@/lib/types";
 import { useNow } from "@/lib/useNow";
 
-const EMPTY: Squad = { starters: [null, null, null, null, null], sub: null, coach: null };
+const EMPTY: Squad = { starters: [null, null, null, null, null], sub: null, coach: null, captain: null };
 const GK_SLOT = 4;
 const SUB = 5;
 const COACH_SLOT = 6;
@@ -47,7 +47,13 @@ const getSlot = (squad: Squad, slot: number) => (slot === COACH_SLOT ? (squad.co
 function withSlot(squad: Squad, slot: number, id: string | null): Squad {
   if (slot === COACH_SLOT) return { ...squad, coach: id };
   if (slot === SUB) return { ...squad, sub: id };
-  return { ...squad, starters: squad.starters.map((s, i) => (i === slot ? id : s)) };
+  const oldId = squad.starters[slot];
+  const starters = squad.starters.map((s, i) => (i === slot ? id : s));
+  // Si le capitaine est remplacé, on transmet le brassard au nouveau joueur (ou au 1er titulaire).
+  let captain = squad.captain ?? null;
+  if (oldId && captain === oldId) captain = id ?? starters.find(Boolean) ?? null;
+  if (!captain && id) captain = id;
+  return { ...squad, starters, captain };
 }
 
 /** Tracé du terrain 5 contre 5, en lignes fines sur le verre. */
@@ -87,6 +93,7 @@ function Token({
   disabled = false,
   highlight = false,
   dimmed = false,
+  isCaptain = false,
 }: {
   state: AppState;
   playerId: string | null;
@@ -98,6 +105,7 @@ function Token({
   disabled?: boolean;
   highlight?: boolean;
   dimmed?: boolean;
+  isCaptain?: boolean;
 }) {
   const index = getIndex(state);
   const player = playerId ? index.player.get(playerId) : undefined;
@@ -125,6 +133,7 @@ function Token({
     : undefined;
   const matchNotStarted = !fixture || fixture.status === "scheduled";
 
+  const displayedPts = isCaptain ? points * 2 : points;
   const badge = !showPoints
     ? fmtPrice(player.price)
     : matchNotStarted
@@ -133,7 +142,7 @@ function Token({
         : "—"
       : bench
         ? "Banc"
-        : `${points} pts`;
+        : `${displayedPts} pts`;
 
   return (
     <button
@@ -147,8 +156,16 @@ function Token({
       }`}
     >
       <span
-        className={`flex w-full flex-col items-center rounded-[18px] py-1 ${highlight ? "bg-wall/85 backdrop-blur-md" : ""}`}
+        className={`relative flex w-full flex-col items-center rounded-[18px] py-1 ${highlight ? "bg-wall/85 backdrop-blur-md" : ""}`}
       >
+        {isCaptain && (
+          <span
+            aria-label="Capitaine (points doublés)"
+            className="absolute top-0.5 right-2.5 z-10 grid size-[22px] place-items-center rounded-full bg-gradient-to-br from-spray to-marker text-[11px] font-black text-black shadow-[0_2px_10px_rgb(246_233_46/0.55)] ring-2 ring-wall"
+          >
+            C
+          </span>
+        )}
         <Jersey
           primary={team.kit_primary_color}
           secondary={team.kit_secondary_color}
@@ -240,10 +257,12 @@ export default function TeamScreen() {
       if (i < SUB && isSwapTarget(i)) {
         const outId = draft.starters[i];
         const outPlayer = outId ? index.player.get(outId) : undefined;
+        const nextCaptain = outId && draft.captain === outId ? draft.sub : draft.captain;
         update({
           ...draft,
           starters: draft.starters.map((s, idx) => (idx === i ? draft.sub : s)),
           sub: outId,
+          captain: nextCaptain,
         });
         setSwappingSub(false);
         toast(outPlayer ? `${shortName(subPlayer.name)} remplace ${shortName(outPlayer.name)}` : `${shortName(subPlayer.name)} entre en jeu`);
@@ -453,6 +472,7 @@ export default function TeamScreen() {
                 disabled={!canTransfer}
                 highlight={isSwapTarget(i)}
                 dimmed={swappingSub && !isSwapTarget(i)}
+                isCaptain={Boolean(draft.starters[i] && draft.captain === draft.starters[i])}
                 emptyLabel={i === GK_SLOT ? "Gardien" : "Joueur"}
                 onClick={() => openSlot(i)}
               />
@@ -621,8 +641,30 @@ export default function TeamScreen() {
 
                 {!locked && (
                   <div className="mt-5 grid gap-2.5">
+                    {slot < SUB &&
+                      (draft.captain === selected.id ? (
+                        <p className="flex items-center justify-center gap-2 rounded-[18px] bg-marker/15 px-4 py-2.5 text-sm font-semibold text-marker">
+                          <span className="grid size-5 place-items-center rounded-full bg-gradient-to-br from-spray to-marker text-[11px] font-black text-black">
+                            C
+                          </span>
+                          Capitaine actuel (points ×2)
+                        </p>
+                      ) : (
+                        <button
+                          className="btn btn-primary"
+                          onClick={() => {
+                            update({ ...draft, captain: selected.id });
+                            close();
+                            toast(`${shortName(selected.name)} est capitaine (×2)`);
+                          }}
+                        >
+                          <span className="grid size-5 place-items-center rounded-full bg-black text-[11px] font-black text-marker">C</span>
+                          Nommer capitaine (points ×2)
+                        </button>
+                      ))}
+
                     {canTransfer ? (
-                      <button className="btn btn-primary" onClick={() => setPicking(true)}>
+                      <button className={slot < SUB && draft.captain !== selected.id ? "btn btn-ghost" : "btn btn-primary"} onClick={() => setPicking(true)}>
                         Transférer / Remplacer
                       </button>
                     ) : (
@@ -641,7 +683,13 @@ export default function TeamScreen() {
                       <button
                         className="btn btn-ghost"
                         onClick={() => {
-                          update({ ...draft, starters: draft.starters.map((s, i) => (i === slot ? draft.sub : s)), sub: selected.id });
+                          const nextCaptain = draft.captain === selected.id ? draft.sub : draft.captain;
+                          update({
+                            ...draft,
+                            starters: draft.starters.map((s, i) => (i === slot ? draft.sub : s)),
+                            sub: selected.id,
+                            captain: nextCaptain,
+                          });
                           close();
                         }}
                       >
