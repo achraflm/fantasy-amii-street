@@ -13,7 +13,7 @@ export const fmtDayNumber = (ts: number) => String(new Date(ts).getDate()).padSt
 export const fmtMonth = (ts: number) => month.format(ts).replace(".", "");
 
 export const fmtPrice = (price: number) => `${price.toFixed(1).replace(".", ",")} M`;
-/** Prix d'une personne à recruter : les entraîneurs sont à 0 M en base, on l'écrit « Gratuit ». */
+/** Prix affiché dans les listes de recrutement : un prix à 0 M s'écrit « Gratuit ». */
 export const fmtCost = (price: number) => (price > 0 ? fmtPrice(price) : "Gratuit");
 export const fmtPoints = (points: number) => (points > 0 ? `+${points}` : String(points));
 

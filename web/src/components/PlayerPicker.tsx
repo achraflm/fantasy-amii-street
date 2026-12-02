@@ -104,13 +104,7 @@ export default function PlayerPicker({
           />
         </div>
         <p className="text-xs text-dust">
-          {lockedPosition === "COACH" ? (
-            "L'entraîneur ne coûte rien : il marque selon le résultat de son équipe."
-          ) : (
-            <>
-              Budget disponible pour cette place : <strong className="tabular text-chalk">{fmtPrice(budgetLeft)}</strong>
-            </>
-          )}
+          Budget disponible pour cette place : <strong className="tabular text-chalk">{fmtPrice(budgetLeft)}</strong>
         </p>
       </div>
 

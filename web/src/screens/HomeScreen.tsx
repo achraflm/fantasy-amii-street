@@ -9,6 +9,7 @@ import Jersey from "@/components/Jersey";
 import LiveWidget from "@/components/LiveWidget";
 import Logo from "@/components/Logo";
 import MatchRow from "@/components/MatchRow";
+import { BUDGET } from "@/lib/demo";
 import { fmtCountdown, fmtDay, fmtDayNumber, fmtMonth, fmtTime } from "@/lib/format";
 import { currentPhase, getIndex, openPhase, squadIsComplete, squadPoints, standings, useStore } from "@/lib/store";
 import { useNow } from "@/lib/useNow";
@@ -176,7 +177,7 @@ export default function HomeScreen() {
       {!state.user && (
         <section className="card p-5">
           <h2 className="text-[19px] font-bold tracking-tight">Rejoins le classement</h2>
-          <p className="mt-1 text-sm text-dust">Connecte-toi pour composer ton équipe : 5 titulaires, 1 remplaçant et 1 entraîneur, avec 30 M de budget.</p>
+          <p className="mt-1 text-sm text-dust">Connecte-toi pour composer ton équipe : 5 titulaires, 1 remplaçant et 1 entraîneur, avec {BUDGET} M de budget.</p>
           <Link href="/connexion" className="btn btn-primary mt-4">
             Se connecter
           </Link>
