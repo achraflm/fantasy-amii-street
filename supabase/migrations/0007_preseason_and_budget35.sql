@@ -7,6 +7,9 @@ insert into public.phases (name, short_label, order_index, deadline_at, is_activ
 select 'Phase de groupes - Journée 1', 'Journée 1', 1, now() + interval '30 days', true
 where not exists (select 1 from public.phases);
 
+-- 1b. Initialiser le prix de tous les entraîneurs à 5.0M (6 joueurs x 5M + 1 entraîneur x 5M = 35M)
+update public.players set price = 5.0 where position = 'COACH';
+
 -- 2. Mettre à jour save_fantasy_squad : budget 35.0M + modifications gratuites illimitées tant qu'aucune phase précédente n'existe
 create or replace function public.save_fantasy_squad(p_phase_id uuid, p_players jsonb)
 returns uuid language plpgsql security definer set search_path = public as $$

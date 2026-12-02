@@ -200,7 +200,7 @@ export function buildDemo(now: number): DemoData {
       team_id: team.id,
       name: COACHES[team.short_name] ?? `Coach ${team.short_name}`,
       position: "COACH",
-      price: 0,
+      price: 5,
     };
     return [...squadPlayers, coach];
   });

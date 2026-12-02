@@ -166,7 +166,7 @@ begin
   return v_squad;
 end $$;
 
--- 7. Seed des entraîneurs réels issus du PDF (prix initial 0.0M pour préserver le budget 30M des 6 joueurs à 5M)
+-- 7. Seed des entraîneurs réels issus du PDF (prix initial 5.0M, budget total 35M = 6 joueurs + 1 entraîneur)
 with coaches(team_short, name) as (
   values
     ('OXF', 'Si Brahim'),
@@ -200,7 +200,7 @@ with coaches(team_short, name) as (
     ('TAZ', 'Rida Ait Madi')
 )
 insert into public.players (team_id, name, position, price)
-select t.id, c.name, 'COACH', 0.0
+select t.id, c.name, 'COACH', 5.0
 from coaches c
 join public.teams t on upper(t.short_name) = c.team_short
 where not exists (
