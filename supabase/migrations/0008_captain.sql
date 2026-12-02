@@ -61,9 +61,11 @@ begin
 end $$;
 
 -- 2. Mettre à jour save_fantasy_squad : exactement 1 capitaine parmi les 5 titulaires sur le terrain (GK ou PLAYER)
+-- Si p_phase_id est NULL (aucune journée encore initialisée), crée automatiquement la Journée 1 ouverte.
 create or replace function public.save_fantasy_squad(p_phase_id uuid, p_players jsonb)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
+  v_phase_id uuid := p_phase_id;
   v_squad uuid;
   v_deadline timestamptz;
   v_order int;
@@ -81,7 +83,17 @@ declare
   v_delta_penalty int := 0;
 begin
   if auth.uid() is null then raise exception 'Non authentifié'; end if;
-  select deadline_at, order_index into v_deadline, v_order from public.phases where id = p_phase_id;
+
+  if v_phase_id is null then
+    select id into v_phase_id from public.phases order by order_index asc limit 1;
+    if v_phase_id is null then
+      insert into public.phases (name, short_label, order_index, deadline_at, is_active)
+      values ('Phase de groupes - Journée 1', 'Journée 1', 1, now() + interval '30 days', true)
+      returning id into v_phase_id;
+    end if;
+  end if;
+
+  select deadline_at, order_index into v_deadline, v_order from public.phases where id = v_phase_id;
   if v_deadline is null then raise exception 'Phase introuvable'; end if;
   if now() >= v_deadline then raise exception 'Deadline dépassée'; end if;
 
@@ -156,11 +168,11 @@ begin
 
   select id, transfer_cost into v_squad, v_old_penalty
     from public.fantasy_squads
-   where user_id = auth.uid() and phase_id = p_phase_id;
+   where user_id = auth.uid() and phase_id = v_phase_id;
 
   if v_squad is null then
     insert into public.fantasy_squads(user_id, phase_id, transfers_made, transfer_cost, phase_points)
-      values (auth.uid(), p_phase_id, v_transfers, v_new_penalty, -v_new_penalty)
+      values (auth.uid(), v_phase_id, v_transfers, v_new_penalty, -v_new_penalty)
       returning id into v_squad;
     v_delta_penalty := v_new_penalty;
   else

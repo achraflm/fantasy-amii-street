@@ -30,6 +30,13 @@ import type { EventType, Phase, Squad } from "@/lib/types";
 import { useNow } from "@/lib/useNow";
 
 const EMPTY: Squad = { starters: [null, null, null, null, null], sub: null, coach: null, captain: null };
+const PRESEASON_PHASE: Phase = {
+  id: "preseason",
+  name: "Avant-saison · Journée 1",
+  short: "Avant-saison",
+  order_index: 1,
+  deadline_at: Number.MAX_SAFE_INTEGER,
+};
 const GK_SLOT = 4;
 const SUB = 5;
 const COACH_SLOT = 6;
@@ -208,17 +215,17 @@ export default function TeamScreen() {
       </div>
     );
   }
-  if (!phases.length) return <p className="card mt-6 p-5 text-sm text-dust">Aucune phase n&apos;est encore programmée.</p>;
-
-  // En mode Transferts, on travaille toujours sur la prochaine journée ouverte ; en mode Mon équipe, on navigue sur toutes les journées.
+  // Même si aucune journée n'est encore programmée en base, on permet d'initialiser son équipe librement.
+  const effectivePhases = phases.length ? phases : [PRESEASON_PHASE];
   const activePhase =
     section === "transfers"
-      ? (next ?? phases[phases.length - 1])
-      : (phases.find((p) => p.id === phaseId) ?? current ?? next ?? phases[0]);
+      ? (next ?? effectivePhases[effectivePhases.length - 1])
+      : (effectivePhases.find((p) => p.id === phaseId) ?? current ?? next ?? effectivePhases[0]);
 
-  const phaseIdx = phases.findIndex((p) => p.id === activePhase.id);
-  const prevPhase = phaseIdx > 0 ? phases[phaseIdx - 1] : undefined;
-  const nextPhase = phaseIdx < phases.length - 1 ? phases[phaseIdx + 1] : undefined;
+  const phaseIdx = effectivePhases.findIndex((p) => p.id === activePhase.id);
+  const prevPhase = phaseIdx > 0 ? effectivePhases[phaseIdx - 1] : undefined;
+  const nextPhase = phaseIdx < effectivePhases.length - 1 ? effectivePhases[phaseIdx + 1] : undefined;
+  const hasDeadline = activePhase.deadline_at < Number.MAX_SAFE_INTEGER;
 
   const locked = activePhase.deadline_at <= now;
   const prevSaved = previousSquad(state, activePhase.id);
@@ -330,7 +337,11 @@ export default function TeamScreen() {
             <div className="text-center">
               <p className="text-lg font-bold tracking-tight">{activePhase.short}</p>
               <p className="text-xs text-dust">
-                {locked ? "Journée verrouillée" : `Verrouillage dans ${fmtCountdown(activePhase.deadline_at - now)}`}
+                {locked
+                  ? "Journée verrouillée"
+                  : hasDeadline
+                    ? `Verrouillage dans ${fmtCountdown(activePhase.deadline_at - now)}`
+                    : "Avant le début du tournoi · Modifications gratuites"}
               </p>
             </div>
             <button
@@ -401,8 +412,10 @@ export default function TeamScreen() {
                   <span className="mt-1 block">{left < 0 ? "au-dessus du budget" : `restants sur ${BUDGET} M`}</span>
                 </p>
                 <p className="text-right">
-                  <strong className="tabular block text-base font-semibold text-chalk">{fmtCountdown(activePhase.deadline_at - now)}</strong>
-                  {activePhase.short} · avant verrouillage
+                  <strong className="tabular block text-base font-semibold text-chalk">
+                    {hasDeadline ? fmtCountdown(activePhase.deadline_at - now) : "Ouvert"}
+                  </strong>
+                  {hasDeadline ? `${activePhase.short} · avant verrouillage` : "Modifications illimitées"}
                 </p>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/12">

@@ -398,12 +398,15 @@ export function saveSquad(phaseId: string, squad: Squad) {
     ...(squad.sub ? [{ player_id: squad.sub, is_starter: false, is_captain: false }] : []),
   ];
 
+  const rpcPhaseId = phaseId === "preseason" ? null : phaseId;
   void createClient()
-    .rpc("save_fantasy_squad", { p_phase_id: phaseId, p_players: playersPayload })
+    .rpc("save_fantasy_squad", { p_phase_id: rpcPhaseId, p_players: playersPayload })
     .then(({ error }) => {
       if (error) {
         set({ squads: previous });
         toast(error.message || "Enregistrement refusé par le serveur.", "error");
+      } else if (rpcPhaseId === null) {
+        void refreshSupabaseData();
       } else {
         void loadLeaderboard();
       }
