@@ -256,15 +256,15 @@ export default function TeamScreen() {
       return;
     }
     setSlot(i);
-    // Dans l'onglet Transferts, toucher un poste vide ou occupé permet de choisir/remplacer.
-    // Dans Mon équipe, on ouvre d'abord la fiche (détail des points ou échange banc).
-    setPicking(section === "transfers" && !locked && !getSlot(draft, i));
+    // Sur une place vide en mode création/transfert, ouvrir directement le sélecteur de joueur.
+    setPicking(canTransfer && !getSlot(draft, i));
   };
 
   const selectedId = slot === null ? null : getSlot(draft, slot);
   const selected = selectedId ? index.player.get(selectedId) : undefined;
   const takenIds = new Set([...draft.starters, draft.sub, draft.coach ?? null].filter((id): id is string => Boolean(id)));
-  const canTransfer = section === "transfers" && !locked;
+  // Avant la 1ère journée (création initiale), on peut composer et modifier librement son équipe sur les deux onglets.
+  const canTransfer = !locked && (section === "transfers" || isInitialSetup);
 
   return (
     <div className="mx-auto max-w-xl">

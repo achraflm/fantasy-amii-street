@@ -60,19 +60,48 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Sigles d'équipes inconnus.", missing: [...missing] }, { status: 400 });
   }
 
-  const { data: phase, error: phaseErr } = await supabase
+  // Si une phase avec ce order_index existe déjà (ex. Journée 1 ouverte avant le tournoi),
+  // on la met à jour pour conserver les équipes déjà créées par les étudiants.
+  const { data: existingPhase } = await supabase
     .from("phases")
-    .insert({
-      name: parsed.data.phase_name,
-      short_label: parsed.data.phase_name,
-      order_index: parsed.data.order_index,
-      deadline_at: parsed.data.deadline_at,
-    })
-    .select("id, name, short_label, order_index, deadline_at")
-    .single();
+    .select("id")
+    .eq("order_index", parsed.data.order_index)
+    .maybeSingle();
 
-  if (phaseErr || !phase) {
-    return NextResponse.json({ error: phaseErr?.message ?? "Erreur création de phase." }, { status: 500 });
+  let phase: { id: string; name: string; short_label: string | null; order_index: number; deadline_at: string } | null = null;
+  let createdPhase = false;
+
+  if (existingPhase) {
+    const { data: updated, error: updErr } = await supabase
+      .from("phases")
+      .update({
+        name: parsed.data.phase_name,
+        short_label: parsed.data.phase_name,
+        deadline_at: parsed.data.deadline_at,
+      })
+      .eq("id", existingPhase.id)
+      .select("id, name, short_label, order_index, deadline_at")
+      .single();
+    if (updErr || !updated) {
+      return NextResponse.json({ error: updErr?.message ?? "Erreur mise à jour de phase." }, { status: 500 });
+    }
+    phase = updated;
+  } else {
+    const { data: inserted, error: phaseErr } = await supabase
+      .from("phases")
+      .insert({
+        name: parsed.data.phase_name,
+        short_label: parsed.data.phase_name,
+        order_index: parsed.data.order_index,
+        deadline_at: parsed.data.deadline_at,
+      })
+      .select("id, name, short_label, order_index, deadline_at")
+      .single();
+    if (phaseErr || !inserted) {
+      return NextResponse.json({ error: phaseErr?.message ?? "Erreur création de phase." }, { status: 500 });
+    }
+    phase = inserted;
+    createdPhase = true;
   }
 
   const rows = parsed.data.matches.map((m) => ({
@@ -89,7 +118,7 @@ export async function POST(request: Request) {
     .select("id, phase_id, home_team_id, away_team_id, kickoff_at, status");
 
   if (matchesErr) {
-    await supabase.from("phases").delete().eq("id", phase.id);
+    if (createdPhase) await supabase.from("phases").delete().eq("id", phase.id);
     return NextResponse.json({ error: matchesErr.message }, { status: 500 });
   }
 

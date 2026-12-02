@@ -16,7 +16,7 @@ export const SCORING: Record<EventType, number> = {
   coach_points: 0,
 };
 
-export const BUDGET = 30;
+export const BUDGET = 35;
 export const MATCH_MINUTES = 30;
 
 const MIN = 60_000;
