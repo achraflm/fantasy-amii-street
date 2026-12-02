@@ -159,15 +159,14 @@ async function loadUserAndSquads() {
     role: profile?.role === "admin" ? "admin" : "student",
   };
 
-  let squadRows:
-    | {
-        id: string;
-        phase_id: string;
-        transfers_made?: number | null;
-        transfer_cost?: number | null;
-        fantasy_squad_players: { player_id: string; is_starter: boolean; is_captain?: boolean }[] | null;
-      }[]
-    | null = null;
+  type SquadRow = {
+    id: string;
+    phase_id: string;
+    transfers_made?: number | null;
+    transfer_cost?: number | null;
+    fantasy_squad_players: { player_id: string; is_starter: boolean; is_captain?: boolean }[] | null;
+  };
+  let squadRows: SquadRow[] | null = null;
 
   const fullRes = await supabase
     .from("fantasy_squads")
@@ -175,14 +174,14 @@ async function loadUserAndSquads() {
     .eq("user_id", authUser.id);
 
   if (!fullRes.error) {
-    squadRows = fullRes.data as typeof squadRows;
+    squadRows = (fullRes.data ?? []) as unknown as SquadRow[];
   } else {
     // Repli si les migrations 0005/0008 n'ont pas encore été exécutées sur Supabase
     const fallbackRes = await supabase
       .from("fantasy_squads")
       .select("id, phase_id, fantasy_squad_players(player_id, is_starter)")
       .eq("user_id", authUser.id);
-    if (!fallbackRes.error) squadRows = fallbackRes.data as typeof squadRows;
+    if (!fallbackRes.error) squadRows = (fallbackRes.data ?? []) as unknown as SquadRow[];
   }
 
   const playerById = new Map((state?.players ?? []).map((p) => [p.id, p]));
