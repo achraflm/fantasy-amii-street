@@ -2,12 +2,18 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 export async function createServerSupabaseClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  let url = "";
+  try {
+    url = rawUrl.startsWith("http") ? new URL(rawUrl).origin : "";
+  } catch {
+    url = "";
+  }
   const key =
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
     "";
-  if (!url.startsWith("http") || !key) {
+  if (!url || !key) {
     throw new Error("Supabase n'est pas configuré.");
   }
 

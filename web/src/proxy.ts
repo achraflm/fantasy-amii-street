@@ -1,12 +1,19 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+const RAW_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+const SUPABASE_URL = (() => {
+  try {
+    return RAW_URL.startsWith("http") ? new URL(RAW_URL).origin : "";
+  } catch {
+    return "";
+  }
+})();
 const SUPABASE_KEY =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ||
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
   "";
-const HAS_SUPABASE = Boolean(SUPABASE_URL.startsWith("http") && SUPABASE_KEY);
+const HAS_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
 /**
  * Proxy serveur Next.js 16 :
