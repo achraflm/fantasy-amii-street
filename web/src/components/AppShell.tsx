@@ -7,6 +7,7 @@ import { currentPhase, squadPoints, useAppState } from "@/lib/store";
 import { useNow } from "@/lib/useNow";
 import { CalendarIcon, CheckIcon, HomeIcon, ShirtIcon, TrophyIcon, UserIcon } from "./Icons";
 import Logo from "./Logo";
+import NoticeBell from "./NoticeBell";
 
 const TABS = [
   { href: "/", label: "Accueil", icon: HomeIcon },
@@ -63,12 +64,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </nav>
             {state &&
               (state.user ? (
-                <Link href="/equipe" className="chip h-9 px-3.5" aria-label={`${points} points sur la phase en cours`}>
-                  <span key={points} className="bump tabular font-display text-[17px]">
-                    {points}
-                  </span>
-                  <span className="font-medium text-dust">pts</span>
-                </Link>
+                <div className="flex items-center gap-2">
+                  <NoticeBell state={state} />
+                  <Link href="/equipe" className="chip h-9 px-3.5" aria-label={`${points} points sur la phase en cours`}>
+                    <span key={points} className="bump tabular font-display text-[17px]">
+                      {points}
+                    </span>
+                    <span className="font-medium text-dust">pts</span>
+                  </Link>
+                </div>
               ) : (
                 <Link href="/connexion" className="chip h-9 px-3.5 text-marker">
                   Se connecter

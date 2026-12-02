@@ -15,6 +15,15 @@ export const fmtMonth = (ts: number) => month.format(ts).replace(".", "");
 export const fmtPrice = (price: number) => `${price.toFixed(1).replace(".", ",")} M`;
 /** Prix affiché dans les listes de recrutement : un prix à 0 M s'écrit « Gratuit ». */
 export const fmtCost = (price: number) => (price > 0 ? fmtPrice(price) : "Gratuit");
+/** « à l'instant », « il y a 12 min », « il y a 3 h », puis la date. */
+export function fmtAgo(ts: number, now = Date.now()) {
+  const minutes = Math.floor((now - ts) / 60_000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 24 * 60) return `il y a ${Math.floor(minutes / 60)} h`;
+  if (minutes < 48 * 60) return `hier à ${fmtTime(ts)}`;
+  return `${fmtDay(ts)} à ${fmtTime(ts)}`;
+}
 export const fmtPoints = (points: number) => (points > 0 ? `+${points}` : String(points));
 
 /** « Yassine El Amrani » → « Y. El Amrani » */

@@ -15,6 +15,7 @@ Plateforme web (PWA) de Fantasy Football 5vs5 dédiée à l'Arti Street League (
   - `0007_preseason_and_budget35.sql` : budget à **35 M** et phase initiale `Journée 1` ouverte avant les matchs (création/modifications illimitées sans pénalité avant la 1ère deadline)
   - `0008_captain.sql` : choix d'un **Capitaine (`C`)** parmi les 5 titulaires avec **points doublés (×2)**
   - `0009_player_crud_limits.sql` : dédoublonnage des joueurs + quotas **6 joueurs max + 1 coach max** par équipe
+  - `0010_rounds_notifications.sql` : annonce des journées (report automatique de l'équipe précédente sur la nouvelle journée, aussi garanti au coup d'envoi), table `notifications` (Realtime) et abonnements push `push_subscriptions`
 
 ## Déploiement continu (GitHub → Vercel)
 
@@ -24,6 +25,7 @@ Si ton projet Vercel est lié à ce dépôt GitHub, **chaque `git push` sur `mai
 2. Dans **Vercel → Project Settings → Environment Variables**, ajoute les 2 variables suivantes (pour *Production*, *Preview* et *Development*) :
    - `NEXT_PUBLIC_SUPABASE_URL` : URL de ton projet Supabase (`https://<project-ref>.supabase.co`, disponible dans *Supabase → Project Settings → Data API*)
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` : ta clé publique Supabase (`sb_publishable_...`)
+   - Facultatif, pour les notifications push quand l'app est fermée : `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (secrète) et `VAPID_SUBJECT` (`mailto:` d'un contact de l'organisation). Génère la paire avec `npx web-push generate-vapid-keys`. Sans elles, les annonces restent visibles dans la cloche de l'application.
 3. Redéploie depuis Vercel (ou pousse un commit sur `main`). Dès que les 2 variables sont présentes, le site passe automatiquement du mode démo au backend Supabase.
 
 ## Configuration du backend Supabase
@@ -38,6 +40,7 @@ Si ton projet Vercel est lié à ce dépôt GitHub, **chaque `git push` sur `mai
    7. `supabase/migrations/0007_preseason_and_budget35.sql`
    8. `supabase/migrations/0008_captain.sql`
    9. `supabase/migrations/0009_player_crud_limits.sql`
+   10. `supabase/migrations/0010_rounds_notifications.sql`
 2. **Configurer l'authentification Google OAuth (étape par étape)** :
    - Dans **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application)** :
      - **Authorized JavaScript origins** : `https://<ton-site>.vercel.app` et `http://localhost:3000`

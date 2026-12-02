@@ -3,7 +3,7 @@
 // À remplacer par les requêtes Supabase.
 
 import { coachMatchPoints } from "./format";
-import type { EventType, Manager, Match, MatchEvent, Phase, Player, Position, Squad, Team } from "./types";
+import type { EventType, Manager, Match, MatchEvent, Notice, Phase, Player, Position, Squad, Team } from "./types";
 
 export const SCORING: Record<EventType, number> = {
   participation: 2,
@@ -160,6 +160,7 @@ export interface DemoData {
   events: MatchEvent[];
   managers: Manager[];
   defaultSquad: Squad;
+  notices: Notice[];
 }
 
 export function buildDemo(now: number): DemoData {
@@ -346,5 +347,27 @@ export function buildDemo(now: number): DemoData {
     captain: defaultStarters[0],
   };
 
-  return { teams, players, phases, matches, events, managers, defaultSquad };
+  // Notifications déjà reçues par le compte démo : ouverture de la fantasy, puis annonce de la journée 2.
+  const notices: Notice[] = [
+    {
+      id: "n-open",
+      kind: "info",
+      title: "La fantasy est ouverte",
+      body: `Compose ton équipe : 1 gardien, 4 joueurs, 1 remplaçant et 1 entraîneur, avec ${BUDGET} M de budget.`,
+      url: "/equipe",
+      phase_id: null,
+      created_at: phases[0].deadline_at - 4 * DAY,
+    },
+    {
+      id: "n-round-2",
+      kind: "round",
+      title: `${phases[1].name} annoncée`,
+      body: "16 matchs au programme. Ton équipe de la journée 1 est reprise : modifie-la avant la deadline si tu veux.",
+      url: "/equipe",
+      phase_id: phases[1].id,
+      created_at: now - 3 * HOUR,
+    },
+  ];
+
+  return { teams, players, phases, matches, events, managers, defaultSquad, notices };
 }

@@ -4,14 +4,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import CountUp from "@/components/CountUp";
 import Crest from "@/components/Crest";
-import { ChevronIcon } from "@/components/Icons";
+import { BellIcon, ChevronIcon } from "@/components/Icons";
 import Jersey from "@/components/Jersey";
 import LiveWidget from "@/components/LiveWidget";
 import Logo from "@/components/Logo";
 import MatchRow from "@/components/MatchRow";
 import { BUDGET } from "@/lib/demo";
 import { fmtCountdown, fmtDay, fmtDayNumber, fmtMonth, fmtTime } from "@/lib/format";
-import { currentPhase, getIndex, openPhase, squadIsComplete, squadPoints, standings, useStore } from "@/lib/store";
+import { currentPhase, getIndex, isAnnounced, openPhase, squadIsComplete, squadPoints, standings, useStore } from "@/lib/store";
 import { useNow } from "@/lib/useNow";
 
 function Section({ title, href, link, children, className = "" }: { title: string; href?: string; link?: string; children: ReactNode; className?: string }) {
@@ -101,8 +101,28 @@ export default function HomeScreen() {
         <Logo variant="banner" />
       </h1>
 
+      {/* Journée ouverte mais pas encore annoncée : on invite à composer, sans compte à rebours fictif */}
+      {next && !isAnnounced(state, next.id) && (
+        <section className="card flex items-start gap-4 p-4" aria-label="Avant l'annonce de la journée">
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-marker/15 text-marker">
+            <BellIcon size={22} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{next.short} : prépare ton équipe</p>
+            <p className="mt-0.5 text-[13px] text-dust">
+              {nextReady
+                ? "Ton équipe est enregistrée. Tu seras notifié dès l'annonce de la journée, avec sa deadline."
+                : "La journée n'est pas encore annoncée. Compose ton équipe maintenant : elle est enregistrée et modifiable jusqu'à la deadline."}
+            </p>
+            <Link href="/equipe" className="btn btn-primary mt-3 min-h-[42px] px-4 text-sm">
+              {nextReady ? "Voir mon équipe" : "Composer mon équipe"}
+            </Link>
+          </div>
+        </section>
+      )}
+
       {/* Prochaine deadline */}
-      {next && (
+      {next && isAnnounced(state, next.id) && (
         <section className="card flex items-center gap-4 p-4" aria-label="Prochaine deadline">
           <DeadlineRing fraction={fraction} day={fmtDayNumber(next.deadline_at)} month={fmtMonth(next.deadline_at)} />
           <div className="min-w-0 flex-1">

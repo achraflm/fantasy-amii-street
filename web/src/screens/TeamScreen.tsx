@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import CountUp from "@/components/CountUp";
-import { ChevronIcon, LockIcon, PlusIcon, SwapIcon } from "@/components/Icons";
+import { BellIcon, ChevronIcon, LockIcon, PlusIcon, SwapIcon } from "@/components/Icons";
 import Jersey from "@/components/Jersey";
 import PlayerPicker from "@/components/PlayerPicker";
 import Sheet from "@/components/Sheet";
@@ -14,6 +14,7 @@ import {
   currentPhase,
   freeTransfersForPhase,
   getIndex,
+  isAnnounced,
   openPhase,
   previousSquad,
   saveSquad,
@@ -227,9 +228,10 @@ export default function TeamScreen() {
   const phaseIdx = effectivePhases.findIndex((p) => p.id === activePhase.id);
   const prevPhase = phaseIdx > 0 ? effectivePhases[phaseIdx - 1] : undefined;
   const nextPhase = phaseIdx < effectivePhases.length - 1 ? effectivePhases[phaseIdx + 1] : undefined;
-  const hasDeadline = activePhase.deadline_at < Number.MAX_SAFE_INTEGER;
 
   const locked = activePhase.deadline_at <= now;
+  // Journée pas encore annoncée (pas de calendrier) : l'équipe se compose librement, la vraie deadline viendra avec l'annonce.
+  const announced = isAnnounced(state, activePhase.id);
   const prevSaved = previousSquad(state, activePhase.id);
   const saved = state.squads[activePhase.id] ?? prevSaved ?? EMPTY;
   const draft = locked ? saved : (drafts[activePhase.id] ?? saved);
@@ -339,11 +341,7 @@ export default function TeamScreen() {
             <div className="text-center">
               <p className="text-lg font-bold tracking-tight">{activePhase.short}</p>
               <p className="text-xs text-dust">
-                {locked
-                  ? "Journée verrouillée"
-                  : hasDeadline
-                    ? `Verrouillage dans ${fmtCountdown(activePhase.deadline_at - now)}`
-                    : "Avant le début du tournoi · Modifications gratuites"}
+                {locked ? "Équipe verrouillée" : announced ? `Verrouillage dans ${fmtCountdown(activePhase.deadline_at - now)}` : "Pas encore annoncée, équipe modifiable"}
               </p>
             </div>
             <button
@@ -402,7 +400,7 @@ export default function TeamScreen() {
           {locked ? (
             <div className="card flex items-center gap-3 p-4 text-sm text-dust">
               <LockIcon size={18} className="shrink-0 text-marker" />
-              Les transferts sont fermés pour le moment. Reviens dès l&apos;ouverture de la prochaine journée.
+              Ton équipe est verrouillée pour la journée en cours et sera reprise telle quelle pour la suivante. Tu pourras la modifier dès que la prochaine journée sera annoncée : tu recevras une notification.
             </div>
           ) : (
             <>
@@ -413,12 +411,17 @@ export default function TeamScreen() {
                   </span>
                   <span className="mt-1 block">{left < 0 ? "au-dessus du budget" : `restants sur ${BUDGET} M`}</span>
                 </p>
-                <p className="text-right">
-                  <strong className="tabular block text-base font-semibold text-chalk">
-                    {hasDeadline ? fmtCountdown(activePhase.deadline_at - now) : "Ouvert"}
-                  </strong>
-                  {hasDeadline ? `${activePhase.short} · avant verrouillage` : "Modifications illimitées"}
-                </p>
+                {announced ? (
+                  <p className="text-right">
+                    <strong className="tabular block text-base font-semibold text-chalk">{fmtCountdown(activePhase.deadline_at - now)}</strong>
+                    {activePhase.short} · avant verrouillage
+                  </p>
+                ) : (
+                  <p className="text-right">
+                    <strong className="block text-base font-semibold text-chalk">Deadline à venir</strong>
+                    {activePhase.short} pas encore annoncée
+                  </p>
+                )}
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/12">
                 <div
@@ -456,6 +459,17 @@ export default function TeamScreen() {
               </p>
             </>
           )}
+        </div>
+      )}
+
+      {!locked && !announced && (
+        <div className="fade-in mt-3 flex gap-3 rounded-[20px] bg-white/8 px-4 py-3 text-[13px] text-dust shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1)]">
+          <BellIcon size={18} className="mt-0.5 shrink-0 text-marker" />
+          <p>
+            {state.squads[activePhase.id]
+              ? "Ton équipe est enregistrée. Tu recevras une notification quand la journée sera annoncée, avec sa deadline ; d'ici là, modifie-la autant que tu veux."
+              : "Compose ton équipe dès maintenant : elle sera enregistrée et prête pour l'annonce de la journée. Aucune pénalité avant le début du tournoi."}
+          </p>
         </div>
       )}
 
@@ -541,7 +555,11 @@ export default function TeamScreen() {
       {/* Barre d'enregistrement */}
       {!locked && !dirty && (
         <p className="mt-4 text-center text-[13px] text-dust">
-          {section === "transfers" ? "Touche un joueur, le gardien ou l'entraîneur pour le remplacer." : "Équipe enregistrée."}
+          {section === "transfers"
+            ? "Touche un joueur, le gardien ou l'entraîneur pour le remplacer."
+            : announced
+              ? "Équipe enregistrée. Sans changement de ta part, elle est reprise telle quelle pour la journée suivante."
+              : "Équipe enregistrée."}
         </p>
       )}
       {dirty && (

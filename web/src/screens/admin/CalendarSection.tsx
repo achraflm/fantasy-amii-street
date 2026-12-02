@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { z } from "zod";
-import { UploadIcon } from "@/components/Icons";
+import { BellIcon, UploadIcon } from "@/components/Icons";
 import { fmtDay, fmtTime } from "@/lib/format";
 import { phaseImportSchema, type PhaseImport } from "@/lib/schemas";
-import { importPhase, toast, type AppState } from "@/lib/store";
+import { importPhase, notifyPhase, toast, type AppState } from "@/lib/store";
 import { useNow } from "@/lib/useNow";
 
 z.config(z.locales.fr());
@@ -24,12 +24,16 @@ const EXAMPLE = JSON.stringify(
   2,
 );
 
-/** Calendrier : phases existantes et import d'une phase au format JSON (cahier des charges §5.2). */
+/**
+ * Calendrier : phases existantes et import d'une phase au format JSON (cahier des charges §5.2).
+ * Importer le calendrier d'une journée, c'est l'annoncer : équipes reportées et notification à tous.
+ */
 export default function CalendarSection({ state }: { state: AppState }) {
   const now = useNow();
   const [text, setText] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const [preview, setPreview] = useState<PhaseImport | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const byShort = new Map(state.teams.map((t) => [t.short_name.toUpperCase(), t]));
 
   function check(source: string) {
@@ -58,15 +62,35 @@ export default function CalendarSection({ state }: { state: AppState }) {
           {state.phases.map((p) => {
             const count = state.matches.filter((m) => m.phase_id === p.id).length;
             const locked = p.deadline_at <= now;
+            const status = locked ? "Verrouillée" : count ? "Annoncée" : "Pas annoncée";
             return (
-              <li key={p.id} className="flex items-center gap-3 border-b border-white/8 px-4 py-3 last:border-0">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{p.name}</span>
-                  <span className="block text-xs text-dust">
-                    Deadline {fmtDay(p.deadline_at).toLowerCase()} à {fmtTime(p.deadline_at)}, {count ? `${count} matchs` : "matchs à importer"}
+              <li key={p.id} className="border-b border-white/8 px-4 py-3 last:border-0">
+                <div className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{p.name}</span>
+                    <span className="block text-xs text-dust">
+                      {count
+                        ? `Deadline ${fmtDay(p.deadline_at).toLowerCase()} à ${fmtTime(p.deadline_at)}, ${count} matchs`
+                        : "Pas encore de calendrier : l'importer annonce la journée."}
+                    </span>
                   </span>
-                </span>
-                <span className={`chip ${locked ? "text-dust" : "text-marker"}`}>{locked ? "Verrouillée" : "Ouverte"}</span>
+                  <span className={`chip ${locked ? "text-dust" : count ? "text-marker" : "text-sky"}`}>{status}</span>
+                </div>
+                {!locked && count > 0 && (
+                  <button
+                    className="mt-2.5 flex items-center gap-1.5 text-[13px] font-semibold text-marker disabled:opacity-50"
+                    disabled={busy === p.id}
+                    onClick={async () => {
+                      setBusy(p.id);
+                      const res = await notifyPhase(p.id);
+                      setBusy(null);
+                      if (!res.ok) return toast(res.error ?? "Rappel impossible", "error");
+                      toast(res.push ? `Rappel envoyé sur ${res.push} appareils` : "Rappel envoyé");
+                    }}
+                  >
+                    <BellIcon size={15} /> {busy === p.id ? "Envoi…" : "Envoyer un rappel de deadline"}
+                  </button>
+                )}
               </li>
             );
           })}
@@ -78,7 +102,8 @@ export default function CalendarSection({ state }: { state: AppState }) {
           <h2 className="text-[19px] font-bold tracking-tight">Importer une phase</h2>
           <p className="mt-1 text-sm text-dust">
             Fichier <span className="text-chalk">.json</span> avec le nom de la phase, son ordre, la deadline et les matchs. Rien n&apos;est enregistré tant que le fichier
-            n&apos;est pas validé.
+            n&apos;est pas validé. L&apos;import annonce la journée : chaque participant reçoit une notification et retrouve son équipe précédente, modifiable
+            jusqu&apos;à la deadline.
           </p>
         </div>
 
@@ -167,12 +192,13 @@ export default function CalendarSection({ state }: { state: AppState }) {
                   toast(res.error ?? "Import impossible", "error");
                   return;
                 }
-                toast(`${preview.matches.length} matchs importés`);
+                if (res.warnings?.length) toast(`Calendrier importé, mais : ${res.warnings.join(" ; ")}`, "error");
+                else toast(`${preview.phase_name} annoncée, participants notifiés`);
                 setPreview(null);
                 setText("");
               }}
             >
-              Importer {preview.matches.length} matchs
+              Importer et annoncer ({preview.matches.length} matchs)
             </button>
           </div>
         )}

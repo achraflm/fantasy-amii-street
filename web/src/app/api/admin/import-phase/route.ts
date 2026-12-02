@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { publishNotice, roundAnnouncement } from "@/lib/notify";
 import { phaseImportSchema } from "@/lib/schemas";
 import { isSameOriginRequest } from "@/lib/security";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -122,5 +123,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: matchesErr.message }, { status: 500 });
   }
 
-  return NextResponse.json({ phase, matches: insertedMatches ?? [] }, { status: 201 });
+  // Annonce de la journée : chaque participant retrouve son équipe précédente sur cette journée,
+  // puis reçoit une notification (dans l'application, et en push sur les appareils abonnés).
+  // Le calendrier est déjà enregistré : un échec ici est signalé sans annuler l'import.
+  const warnings: string[] = [];
+  const { data: carried, error: carryErr } = await supabase.rpc("carry_over_squads", { p_phase_id: phase.id });
+  if (carryErr) warnings.push(`Report des équipes : ${carryErr.message}`);
+  const announced = await publishNotice(supabase, roundAnnouncement(phase, insertedMatches?.length ?? rows.length));
+  if (announced.error) warnings.push(`Notification : ${announced.error}`);
+
+  return NextResponse.json(
+    { phase, matches: insertedMatches ?? [], carried: carried ?? 0, ...announced, warnings },
+    { status: 201 },
+  );
 }

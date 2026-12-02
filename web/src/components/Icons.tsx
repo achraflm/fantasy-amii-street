@@ -72,6 +72,12 @@ export const CloseIcon = (p: Props) => (
     <path d="m6 6 12 12M18 6 6 18" />
   </Icon>
 );
+export const BellIcon = (p: Props) => (
+  <Icon {...p}>
+    <path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2H4.500Z" />
+    <path d="M10 20.500a2.200 2.200 0 0 0 4 0" />
+  </Icon>
+);
 export const CheckIcon = (p: Props) => (
   <Icon {...p}>
     <path d="m5 12.500 4.500 4.500L19 7.500" />

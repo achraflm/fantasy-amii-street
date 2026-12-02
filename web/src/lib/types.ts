@@ -84,6 +84,18 @@ export interface User {
   role: "student" | "admin";
 }
 
+/** Notification de la table notifications : annonce de journée, rappel de deadline, information. */
+export interface Notice {
+  id: string;
+  kind: "round" | "reminder" | "info";
+  title: string;
+  body: string;
+  /** Lien interne vers l'écran concerné. */
+  url: string;
+  phase_id: string | null;
+  created_at: number;
+}
+
 export interface LeaderboardRow {
   id: string;
   name: string;

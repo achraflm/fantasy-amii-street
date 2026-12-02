@@ -8,8 +8,9 @@
 import { useSyncExternalStore } from "react";
 import { BUDGET, SCORING, buildDemo } from "./demo";
 import { coachMatchPoints } from "./format";
+import { showSystemNotice, subscribeToPush } from "./push";
 import { HAS_SUPABASE, createClient } from "./supabase/client";
-import type { EventType, LeaderboardRow, Manager, Match, MatchEvent, Phase, Player, Position, Squad, Team, User } from "./types";
+import type { EventType, LeaderboardRow, Manager, Match, MatchEvent, Notice, Phase, Player, Position, Squad, Team, User } from "./types";
 import type { PhaseImport } from "./schemas";
 
 export interface Toast {
@@ -37,6 +38,10 @@ export interface AppState {
   teamName: string;
   /** Barème en vigueur (table scoring_rules). */
   scoring: Record<EventType, number>;
+  /** Annonces de journée et rappels, du plus récent au plus ancien. */
+  notices: Notice[];
+  /** Date de la dernière ouverture de la cloche, sur cet appareil. */
+  noticesSeenAt: number;
   toast: Toast | null;
 }
 
@@ -46,6 +51,15 @@ interface Saved extends Pick<AppState, "squads" | "user" | "teamName" | "players
   teamEdits: TeamEdit[];
 }
 const DEMO_USER: User = { name: "Compte démo", email: "demo@arti-street.ma", role: "admin" };
+const SEEN_KEY = "fas:notices-seen";
+
+function readSeenAt(): number {
+  try {
+    return Number(localStorage.getItem(SEEN_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
 
 let state: AppState | null = null;
 const listeners = new Set<() => void>();
@@ -81,6 +95,8 @@ function initDemo(): AppState {
     user: saved.user === undefined ? DEMO_USER : saved.user,
     teamName: saved.teamName ?? "Les Mécanos",
     scoring: saved.scoring ?? SCORING,
+    notices: [...demo.notices].sort((a, b) => b.created_at - a.created_at),
+    noticesSeenAt: readSeenAt(),
     toast: null,
   };
 }
@@ -101,6 +117,8 @@ function initSupabaseShell(): AppState {
     user: null,
     teamName: "Mon équipe",
     scoring: { ...SCORING },
+    notices: [],
+    noticesSeenAt: readSeenAt(),
     toast: null,
   };
 }
@@ -243,6 +261,29 @@ async function loadLeaderboard() {
   set({ leaderboard, phaseScores });
 }
 
+const NOTICE_COLUMNS = "id, kind, title, body, url, phase_id, created_at";
+
+type NoticeRow = { id: string; kind: string; title: string; body: string; url: string; phase_id: string | null; created_at: string };
+function toNotice(r: NoticeRow): Notice {
+  return {
+    id: r.id,
+    kind: r.kind === "round" || r.kind === "reminder" ? r.kind : "info",
+    title: r.title,
+    body: r.body,
+    url: r.url.startsWith("/") && !r.url.startsWith("//") ? r.url : "/",
+    phase_id: r.phase_id,
+    created_at: Date.parse(r.created_at),
+  };
+}
+
+/** Nouvelle annonce : en tête de la cloche, bandeau dans l'app, et notification système si l'app est en arrière-plan. */
+function receiveNotice(notice: Notice) {
+  if (!state || state.notices.some((n) => n.id === notice.id)) return;
+  set({ notices: [notice, ...state.notices] });
+  toast(notice.title);
+  void showSystemNotice(notice);
+}
+
 /** La base stocke « Poule A » ; l'interface ne garde que la lettre (vide si la poule n'est pas encore tirée). */
 function groupLetter(groupName: string | null | undefined): string {
   return (groupName ?? "").replace(/^(poule|groupe)\s+/i, "").trim();
@@ -254,13 +295,14 @@ export async function refreshSupabaseData() {
   if (!HAS_SUPABASE) return;
   const supabase = createClient();
 
-  const [teamsRes, playersRes, phasesRes, matchesRes, eventsRes, rulesRes] = await Promise.all([
+  const [teamsRes, playersRes, phasesRes, matchesRes, eventsRes, rulesRes, noticesRes] = await Promise.all([
     supabase.from("teams").select("id, name, short_name, logo_url, kit_primary_color, kit_secondary_color, group_name").order("name"),
     supabase.from("players").select("id, team_id, name, position, price").order("name"),
     supabase.from("phases").select("id, name, short_label, order_index, deadline_at").order("order_index"),
     supabase.from("matches").select("id, phase_id, home_team_id, away_team_id, kickoff_at, status").order("kickoff_at"),
     supabase.from("match_events").select("id, match_id, player_id, event_type, points_awarded, created_at").order("created_at"),
     supabase.from("scoring_rules").select("event_type, points"),
+    supabase.from("notifications").select(NOTICE_COLUMNS).order("created_at", { ascending: false }).limit(30),
   ]);
 
   // Base injoignable ou migrations non appliquées : on le dit une fois, plutôt qu'un écran vide sans explication.
@@ -319,7 +361,10 @@ export async function refreshSupabaseData() {
     created_at: Date.parse(e.created_at),
   }));
 
-  set({ teams, players, phases, matches, events, scoring, loading: false });
+  // Table absente (migration 0008 pas encore appliquée) : on garde simplement une cloche vide.
+  const notices = (noticesRes.data ?? []).map(toNotice);
+
+  set({ teams, players, phases, matches, events, scoring, notices, loading: false });
   await Promise.all([loadUserAndSquads(), loadLeaderboard()]);
 }
 
@@ -330,9 +375,10 @@ function startSupabaseSync() {
 
   void refreshSupabaseData();
 
-  supabase.auth.onAuthStateChange(() => {
+  supabase.auth.onAuthStateChange((event) => {
     void loadUserAndSquads();
     void loadLeaderboard();
+    if (event === "SIGNED_IN") void subscribeToPush();
   });
 
   // Synchronisation en direct des matchs et des événements (cahier des charges §2.2 / §2.3)
@@ -343,6 +389,12 @@ function startSupabaseSync() {
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "match_events" }, () => {
       void refreshSupabaseData();
+    })
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, (payload) => {
+      const notice = toNotice(payload.new as NoticeRow);
+      receiveNotice(notice);
+      // Une annonce de journée crée aussi la journée, ses matchs et les équipes reportées.
+      if (notice.kind === "round") void refreshSupabaseData();
     })
     .subscribe();
 }
@@ -571,8 +623,55 @@ export function finishMatch(matchId: string) {
     });
 }
 
+/** La cloche a été ouverte : tout ce qui est arrivé jusqu'ici est lu. */
+export function markNoticesSeen() {
+  const now = Date.now();
+  try {
+    localStorage.setItem(SEEN_KEY, String(now));
+  } catch {
+    // stockage indisponible : le badge reviendra au prochain chargement
+  }
+  set({ noticesSeenAt: now });
+}
+
+export function unreadNotices(s: AppState) {
+  return s.notices.filter((n) => n.created_at > s.noticesSeenAt).length;
+}
+
+/** Une journée est « annoncée » dès que son calendrier est publié. Avant, l'équipe est modifiable sans deadline réelle. */
+export function isAnnounced(s: AppState, phaseId: string) {
+  return s.matches.some((m) => m.phase_id === phaseId);
+}
+
+let noticeId = 0;
+function localNotice(notice: Omit<Notice, "id" | "created_at">) {
+  receiveNotice({ ...notice, id: `n-local-${++noticeId}`, created_at: Date.now() });
+}
+
+/** Rappel de deadline envoyé à tous les participants (admin). */
+export async function notifyPhase(phaseId: string): Promise<{ ok: boolean; error?: string; push?: number }> {
+  if (!state) return { ok: false, error: "Store non initialisé." };
+  const phase = state.phases.find((p) => p.id === phaseId);
+  if (!phase) return { ok: false, error: "Journée introuvable." };
+
+  if (!HAS_SUPABASE) {
+    const time = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(phase.deadline_at);
+    localNotice({ kind: "reminder", title: `${phase.name} : dernière ligne droite`, body: `Les équipes se verrouillent le ${time}. Vérifie la tienne.`, url: "/equipe", phase_id: phase.id });
+    return { ok: true };
+  }
+
+  const res = await fetch("/api/admin/notify", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phase_id: phaseId }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { error?: string; push_sent?: number };
+  if (!res.ok) return { ok: false, error: body.error || "Rappel refusé par le serveur." };
+  return { ok: true, push: body.push_sent };
+}
+
 /** Import d'une phase validée. En mode Supabase, passe par /api/admin/import-phase (validation Zod serveur). */
-export async function importPhase(data: PhaseImport): Promise<{ ok: boolean; error?: string }> {
+export async function importPhase(data: PhaseImport): Promise<{ ok: boolean; error?: string; warnings?: string[]; carried?: number }> {
   if (!state) return { ok: false, error: "Store non initialisé." };
 
   if (HAS_SUPABASE) {
@@ -581,7 +680,7 @@ export async function importPhase(data: PhaseImport): Promise<{ ok: boolean; err
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; missing?: string[] };
+    const body = (await res.json().catch(() => ({}))) as { error?: string; missing?: string[]; warnings?: string[]; carried?: number };
     if (!res.ok) {
       return {
         ok: false,
@@ -589,7 +688,7 @@ export async function importPhase(data: PhaseImport): Promise<{ ok: boolean; err
       };
     }
     await refreshSupabaseData();
-    return { ok: true };
+    return { ok: true, warnings: body.warnings, carried: body.carried };
   }
 
   const byShort = new Map(state.teams.map((t) => [t.short_name.toUpperCase(), t]));
@@ -598,27 +697,41 @@ export async function importPhase(data: PhaseImport): Promise<{ ok: boolean; err
     for (const short of [m.home_team_short, m.away_team_short]) if (!byShort.has(short.toUpperCase())) missing.add(short);
   if (missing.size) return { ok: false, error: `Sigles inconnus : ${[...missing].join(", ")}` };
 
-  const id = `imp-${Date.now()}`;
+  // Comme la route serveur : une journée de même ordre (ouverte avant l'annonce) est mise à jour, pas dupliquée.
+  const existing = state.phases.find((p) => p.order_index === data.order_index);
+  const id = existing?.id ?? `imp-${Date.now()}`;
   const phase: Phase = {
     id,
     name: data.phase_name,
-    short: data.phase_name,
+    short: existing?.short ?? data.phase_name,
     order_index: data.order_index,
     deadline_at: Date.parse(data.deadline_at),
   };
+  const otherPhases = state.phases.filter((p) => p.id !== id);
   const matches: Match[] = data.matches.map((m, i) => ({
-    id: `${id}-${i + 1}`,
+    id: `${id}-${Date.now()}-${i + 1}`,
     phase_id: id,
     home_team_id: byShort.get(m.home_team_short.toUpperCase())!.id,
     away_team_id: byShort.get(m.away_team_short.toUpperCase())!.id,
     kickoff_at: Date.parse(m.kickoff_at),
     status: "scheduled",
   }));
+  // Comme en base (carry_over_squads) : l'équipe la plus récente est reprise sur la nouvelle journée.
+  const carry = state.squads[phase.id] ? undefined : previousSquad({ ...state, phases: [...otherPhases, phase] }, phase.id);
   set({
-    phases: [...state.phases, phase].sort((a, b) => a.order_index - b.order_index),
+    phases: [...otherPhases, phase].sort((a, b) => a.order_index - b.order_index),
     matches: [...state.matches, ...matches],
+    squads: carry ? { ...state.squads, [phase.id]: { ...carry, transfers_made: 0, transfer_cost: 0 } } : state.squads,
   });
-  return { ok: true };
+  const deadline = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(phase.deadline_at);
+  localNotice({
+    kind: "round",
+    title: `${phase.name} annoncée`,
+    body: `${matches.length} ${matches.length > 1 ? "matchs" : "match"} au programme. Tu peux modifier ton équipe jusqu'au ${deadline}.`,
+    url: "/equipe",
+    phase_id: phase.id,
+  });
+  return { ok: true, carried: carry ? 1 : 0 };
 }
 
 // ---------------------------------------------------------------- Administration
