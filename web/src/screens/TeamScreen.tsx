@@ -203,6 +203,8 @@ export default function TeamScreen() {
   const [slot, setSlot] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
   const [swappingSub, setSwappingSub] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   if (!state.user) {
     return (
@@ -545,7 +547,8 @@ export default function TeamScreen() {
       {dirty && (
         <div className="toast-in glass-bar sticky bottom-[calc(88px+var(--safe-bottom))] z-20 mt-4 rounded-[28px] p-2.5 md:bottom-4">
           {error && <p className="px-2 pt-1 pb-2 text-center text-[13px] text-spray">{error}</p>}
-          {!error && penalty > 0 && (
+          {!error && saveError && <p className="px-2 pt-1 pb-2 text-center text-[13px] text-spray">{saveError}</p>}
+          {!error && !saveError && penalty > 0 && (
             <p className="px-2 pt-1 pb-2 text-center text-[13px] font-semibold text-spray">
               {transfersCount} transferts : pénalité de -{penalty} pts sur {activePhase.short}
             </p>
@@ -553,24 +556,42 @@ export default function TeamScreen() {
           <div className="flex gap-2">
             <button
               className="btn btn-ghost shrink-0 px-4"
-              onClick={() => setDrafts((d) => {
-                const copy = { ...d };
-                delete copy[activePhase.id];
-                return copy;
-              })}
+              disabled={saving}
+              onClick={() => {
+                setSaveError(null);
+                setDrafts((d) => {
+                  const copy = { ...d };
+                  delete copy[activePhase.id];
+                  return copy;
+                });
+              }}
             >
               Annuler
             </button>
             <button
               className="btn btn-primary flex-1"
-              disabled={Boolean(error)}
-              onClick={() => {
-                saveSquad(activePhase.id, draft);
+              disabled={Boolean(error) || saving}
+              onClick={async () => {
+                setSaving(true);
+                setSaveError(null);
+                const res = await saveSquad(activePhase.id, draft);
+                setSaving(false);
+                if (!res.ok) {
+                  setSaveError(res.error ?? "Enregistrement refusé par le serveur.");
+                  toast(res.error ?? "Enregistrement impossible", "error");
+                  return;
+                }
                 setDrafts({});
                 toast(penalty > 0 ? `Équipe enregistrée (-${penalty} pts)` : "Équipe enregistrée");
               }}
             >
-              {section === "transfers" ? (penalty > 0 ? `Valider (-${penalty} pts)` : "Valider les transferts") : "Enregistrer"}
+              {saving
+                ? "Enregistrement…"
+                : section === "transfers"
+                  ? penalty > 0
+                    ? `Valider (-${penalty} pts)`
+                    : "Valider les transferts"
+                  : "Enregistrer"}
             </button>
           </div>
         </div>

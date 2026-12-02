@@ -84,6 +84,17 @@ declare
 begin
   if auth.uid() is null then raise exception 'Non authentifié'; end if;
 
+  -- S'assurer que la ligne profiles existe pour auth.uid() (évite toute erreur FK sur un compte créé manuellement)
+  insert into public.profiles (id, full_name, email, team_name)
+  select
+    u.id,
+    coalesce(nullif(u.raw_user_meta_data->>'full_name', ''), nullif(u.raw_user_meta_data->>'name', ''), split_part(coalesce(u.email, 'participant'), '@', 1)),
+    u.email,
+    'Équipe ' || split_part(coalesce(u.email, 'participant'), '@', 1)
+  from auth.users u
+  where u.id = auth.uid()
+  on conflict (id) do nothing;
+
   if v_phase_id is null then
     select id into v_phase_id from public.phases order by order_index asc limit 1;
     if v_phase_id is null then

@@ -159,15 +159,36 @@ async function loadUserAndSquads() {
     role: profile?.role === "admin" ? "admin" : "student",
   };
 
-  const { data: squadRows } = await supabase
+  let squadRows:
+    | {
+        id: string;
+        phase_id: string;
+        transfers_made?: number | null;
+        transfer_cost?: number | null;
+        fantasy_squad_players: { player_id: string; is_starter: boolean; is_captain?: boolean }[] | null;
+      }[]
+    | null = null;
+
+  const fullRes = await supabase
     .from("fantasy_squads")
     .select("id, phase_id, transfers_made, transfer_cost, fantasy_squad_players(player_id, is_starter, is_captain)")
     .eq("user_id", authUser.id);
 
+  if (!fullRes.error) {
+    squadRows = fullRes.data as typeof squadRows;
+  } else {
+    // Repli si les migrations 0005/0008 n'ont pas encore été exécutées sur Supabase
+    const fallbackRes = await supabase
+      .from("fantasy_squads")
+      .select("id, phase_id, fantasy_squad_players(player_id, is_starter)")
+      .eq("user_id", authUser.id);
+    if (!fallbackRes.error) squadRows = fallbackRes.data as typeof squadRows;
+  }
+
   const playerById = new Map((state?.players ?? []).map((p) => [p.id, p]));
-  const squads: Record<string, Squad> = {};
+  const squads: Record<string, Squad> = squadRows ? {} : { ...(state?.squads ?? {}) };
   for (const row of squadRows ?? []) {
-    const picks = (row.fantasy_squad_players as { player_id: string; is_starter: boolean; is_captain?: boolean }[] | null) ?? [];
+    const picks = row.fantasy_squad_players ?? [];
     const starterIds = picks.filter((p) => p.is_starter).map((p) => p.player_id);
     const coachId = starterIds.find((id) => playerById.get(id)?.position === "COACH") ?? null;
     const onPitch = starterIds.filter((id) => id !== coachId);
@@ -378,8 +399,8 @@ export function setTeamName(teamName: string) {
   }
 }
 
-export function saveSquad(phaseId: string, squad: Squad) {
-  if (!state) return;
+export async function saveSquad(phaseId: string, squad: Squad): Promise<{ ok: boolean; error?: string }> {
+  if (!state) return { ok: false, error: "Store non initialisé." };
   const previous = state.squads;
   const prevPhaseSquad = previousSquad(state, phaseId);
   const free = freeTransfersForPhase(state, phaseId);
@@ -387,9 +408,12 @@ export function saveSquad(phaseId: string, squad: Squad) {
   const transfer_cost = free === null ? 0 : transferPenalty(transfers_made, free);
   const captain = squad.captain && squad.starters.includes(squad.captain) ? squad.captain : (squad.starters.find(Boolean) ?? null);
   const enriched: Squad = { ...squad, captain, transfers_made, transfer_cost };
-  set({ squads: { ...state.squads, [phaseId]: enriched } });
 
-  if (!HAS_SUPABASE) return;
+  if (!HAS_SUPABASE) {
+    set({ squads: { ...state.squads, [phaseId]: enriched } });
+    return { ok: true };
+  }
+
   const playersPayload = [
     ...squad.starters
       .filter((id): id is string => Boolean(id))
@@ -399,18 +423,23 @@ export function saveSquad(phaseId: string, squad: Squad) {
   ];
 
   const rpcPhaseId = phaseId === "preseason" ? null : phaseId;
-  void createClient()
-    .rpc("save_fantasy_squad", { p_phase_id: rpcPhaseId, p_players: playersPayload })
-    .then(({ error }) => {
-      if (error) {
-        set({ squads: previous });
-        toast(error.message || "Enregistrement refusé par le serveur.", "error");
-      } else if (rpcPhaseId === null) {
-        void refreshSupabaseData();
-      } else {
-        void loadLeaderboard();
-      }
-    });
+  const { error } = await createClient().rpc("save_fantasy_squad", {
+    p_phase_id: rpcPhaseId,
+    p_players: playersPayload,
+  });
+
+  if (error) {
+    set({ squads: previous });
+    return { ok: false, error: error.message || "Enregistrement refusé par le serveur." };
+  }
+
+  set({ squads: { ...state.squads, [phaseId]: enriched } });
+  if (rpcPhaseId === null) {
+    await refreshSupabaseData();
+  } else {
+    await Promise.all([loadUserAndSquads(), loadLeaderboard()]);
+  }
+  return { ok: true };
 }
 
 let eventId = 100_000;
