@@ -197,7 +197,12 @@ export default function ProfileScreen() {
         </button>
       )}
 
-      <p className="pb-2 text-center text-xs text-dust">Arti Street League, édition 11. Organisé par l&apos;AMII.</p>
+      <p className="pb-2 text-center text-xs text-dust">
+        Arti Street League, édition 11. Organisé par l&apos;AMII.{" "}
+        <Link href="/confidentialite" className="underline underline-offset-2">
+          Confidentialité
+        </Link>
+      </p>
     </div>
   );
 }

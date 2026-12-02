@@ -208,6 +208,13 @@ export default function LoginScreen() {
           Voir les matchs sans compte
         </Link>
       </p>
+      <p className="mt-3 text-center text-xs text-dust">
+        En te connectant, tu acceptes notre{" "}
+        <Link href="/confidentialite" className="underline underline-offset-2">
+          politique de confidentialité
+        </Link>
+        .
+      </p>
     </div>
   );
 }
