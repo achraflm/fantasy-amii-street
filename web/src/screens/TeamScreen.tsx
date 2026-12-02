@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import CountUp from "@/components/CountUp";
 import { BellIcon, ChevronIcon, LockIcon, PlusIcon, SwapIcon } from "@/components/Icons";
+import CoachSuit from "@/components/CoachSuit";
 import Jersey from "@/components/Jersey";
+import Pitch, { PITCH_H, PITCH_W, project } from "@/components/Pitch";
 import PlayerPicker from "@/components/PlayerPicker";
 import Sheet from "@/components/Sheet";
 import { BUDGET } from "@/lib/demo";
@@ -42,14 +44,18 @@ const GK_SLOT = 4;
 const SUB = 5;
 const COACH_SLOT = 6;
 
-// Positions des 5 titulaires sur le terrain, en % (attaque en haut, gardien en bas).
+// Place des 5 titulaires sur le terrain en perspective (x sur la largeur, d en profondeur, 1 = but du fond).
+// Gardien devant son but, puis deux lignes de deux joueurs : un 1-2-2.
 const SPOTS = [
-  { left: 50, top: 14 },
-  { left: 22, top: 40 },
-  { left: 78, top: 40 },
-  { left: 50, top: 61 },
-  { left: 50, top: 86 },
-];
+  { x: 0.25, d: 0.2 },
+  { x: -0.24, d: 0.52 },
+  { x: 0.24, d: 0.52 },
+  { x: -0.25, d: 0.2 },
+  { x: 0, d: 0.9 },
+].map(({ x, d }) => {
+  const p = project(x, d);
+  return { left: (p.x / PITCH_W) * 100, top: (p.y / PITCH_H) * 100 };
+});
 
 const getSlot = (squad: Squad, slot: number) => (slot === COACH_SLOT ? (squad.coach ?? null) : slot === SUB ? squad.sub : squad.starters[slot]);
 function withSlot(squad: Squad, slot: number, id: string | null): Squad {
@@ -62,32 +68,6 @@ function withSlot(squad: Squad, slot: number, id: string | null): Squad {
   if (oldId && captain === oldId) captain = id ?? starters.find(Boolean) ?? null;
   if (!captain && id) captain = id;
   return { ...squad, starters, captain };
-}
-
-/** Tracé du terrain 5 contre 5, en lignes fines sur le verre. */
-function CourtLines() {
-  return (
-    <svg viewBox="0 0 400 520" preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden>
-      <defs>
-        <radialGradient id="court-top" cx="50%" cy="0%" r="60%">
-          <stop offset="0" stopColor="#ff4fbe" stopOpacity="0.28" />
-          <stop offset="1" stopColor="#ff4fbe" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id="court-bottom" cx="50%" cy="100%" r="60%">
-          <stop offset="0" stopColor="#f6e92e" stopOpacity="0.2" />
-          <stop offset="1" stopColor="#f6e92e" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect width="400" height="260" fill="url(#court-top)" />
-      <rect y="260" width="400" height="260" fill="url(#court-bottom)" />
-      <g fill="none" stroke="#fff" strokeOpacity="0.3" strokeWidth="1.5">
-        <rect x="16" y="16" width="368" height="488" rx="18" vectorEffect="non-scaling-stroke" />
-        <path d="M16 260h368" vectorEffect="non-scaling-stroke" />
-        <circle cx="200" cy="260" r="46" vectorEffect="non-scaling-stroke" />
-        <path d="M124 16a76 66 0 0 0 152 0M124 504a76 66 0 0 1 152 0" vectorEffect="non-scaling-stroke" />
-      </g>
-    </svg>
-  );
 }
 
 function Token({
@@ -117,17 +97,22 @@ function Token({
 }) {
   const index = getIndex(state);
   const player = playerId ? index.player.get(playerId) : undefined;
+  const ring = highlight
+    ? "ring-2 ring-marker shadow-[0_0_26px_rgb(246_233_46/0.55)]"
+    : "shadow-[0_6px_16px_-6px_rgb(0_0_0/0.6)]";
+
   if (!player) {
     return (
       <button
         onClick={onClick}
         disabled={disabled}
-        className="flex w-[88px] flex-col items-center gap-1.5 transition-transform active:scale-90 disabled:opacity-50"
+        className={`flex w-[78px] flex-col items-center overflow-hidden rounded-[10px] transition-[transform,opacity] active:scale-90 disabled:opacity-60 ${dimmed ? "opacity-40" : ""}`}
       >
-        <span className="grid size-[54px] place-items-center rounded-full bg-white/10 text-chalk shadow-[inset_0_0_0_1.5px_rgb(255_255_255/0.35)] backdrop-blur-md">
-          <PlusIcon />
+        <span className="grid h-[52px] w-full place-items-center rounded-t-[10px] border border-b-0 border-dashed border-white/45 bg-black/15 text-white">
+          <PlusIcon size={20} />
         </span>
-        <span className="text-[11px] font-semibold text-dust">{emptyLabel}</span>
+        <span className="w-full bg-white/85 py-[3px] text-center text-[10.5px] leading-tight font-bold text-black">{emptyLabel}</span>
+        <span className="w-full bg-wall/85 py-[2px] text-center text-[10px] leading-tight font-semibold text-dust">{disabled ? "Vide" : "Choisir"}</span>
       </button>
     );
   }
@@ -140,51 +125,56 @@ function Token({
     ? index.team.get(fixture.home_team_id === player.team_id ? fixture.away_team_id : fixture.home_team_id)
     : undefined;
   const matchNotStarted = !fixture || fixture.status === "scheduled";
+  const home = fixture?.home_team_id === player.team_id;
 
   const displayedPts = isCaptain ? points * 2 : points;
+  // Bandeau du bas : prix dans Transferts ; sinon adversaire (avant le match) ou points (pendant / après).
+  const scored = showPoints && !matchNotStarted && !bench;
   const badge = !showPoints
     ? fmtCost(player.price)
     : matchNotStarted
       ? opponent
-        ? `vs ${opponent.short_name}`
-        : "—"
+        ? `${opponent.short_name} (${home ? "D" : "E"})`
+        : "Pas de match"
       : bench
         ? "Banc"
-        : `${displayedPts} pts`;
+        : String(displayedPts);
 
   return (
     <button
       onClick={onClick}
-      className={`pop relative flex w-[92px] flex-col items-center rounded-[20px] p-1 transition-[transform,opacity] active:scale-90 ${
-        highlight
-          ? "bg-gradient-to-br from-spray via-[#ff8c5a] to-marker shadow-[0_0_24px_rgb(255_79_190/0.6)]"
-          : dimmed
-            ? "opacity-40"
-            : ""
-      }`}
+      aria-label={`${player.name}, ${team.name}${isCaptain ? ", capitaine" : ""}`}
+      className={`pop relative flex w-[78px] flex-col items-center rounded-[10px] transition-[transform,opacity] active:scale-90 ${ring} ${dimmed ? "opacity-40" : ""}`}
     >
-      <span
-        className={`relative flex w-full flex-col items-center rounded-[18px] py-1 ${highlight ? "bg-wall/85 backdrop-blur-md" : ""}`}
-      >
-        {isCaptain && (
-          <span
-            aria-label="Capitaine (points doublés)"
-            className="absolute top-0.5 right-2.5 z-10 grid size-[22px] place-items-center rounded-full bg-gradient-to-br from-spray to-marker text-[11px] font-black text-black shadow-[0_2px_10px_rgb(246_233_46/0.55)] ring-2 ring-wall"
-          >
-            C
-          </span>
-        )}
-        <Jersey
-          primary={team.kit_primary_color}
-          secondary={team.kit_secondary_color}
-          size={56}
-          print={team.short_name}
-          label={`${player.name}, ${team.name}`}
-        />
-        <span className="mt-0.5 max-w-[82px] truncate rounded-full bg-black/50 px-2 py-0.5 text-[11px] leading-tight font-semibold backdrop-blur-md">
-          {shortName(player.name)}
+      {isCaptain && (
+        <span
+          aria-hidden
+          className="absolute -top-1.5 -left-1.5 z-10 grid size-[20px] place-items-center rounded-full bg-gradient-to-br from-spray to-marker text-[10.5px] font-black text-black shadow-[0_2px_8px_rgb(0_0_0/0.45)] ring-2 ring-white/90"
+        >
+          C
         </span>
-        <span className="tabular mt-0.5 text-[11px] leading-tight font-bold text-marker">{badge}</span>
+      )}
+      <span className="grid h-[52px] w-full place-items-center rounded-t-[10px] bg-gradient-to-b from-white/22 to-white/8">
+        {player.position === "COACH" ? (
+          <CoachSuit team={team} size={46} />
+        ) : (
+          <Jersey
+            primary={team.kit_primary_color}
+            secondary={team.kit_secondary_color}
+            size={46}
+            print={team.short_name}
+            logo={team.logo_url}
+            label={team.name}
+          />
+        )}
+      </span>
+      <span className="w-full truncate bg-white px-1 py-[3px] text-center text-[10.5px] leading-tight font-bold text-black">{shortName(player.name)}</span>
+      <span
+        className={`tabular w-full truncate rounded-b-[10px] px-1 py-[2px] text-center text-[10.5px] leading-tight font-bold ${
+          scored ? "bg-wall text-marker" : "bg-wall/85 text-chalk"
+        }`}
+      >
+        {badge}
       </span>
     </button>
   );
@@ -486,12 +476,21 @@ export default function TeamScreen() {
         </div>
       )}
 
-      {/* Terrain + Entraîneur en zone technique (à gauche à l'extérieur du terrain, aligné avec le gardien) */}
-      <div className="relative mt-4">
-        <div className="card relative aspect-[10/13] overflow-hidden rounded-[28px]">
-          <CourtLines />
+      {/* Terrain en perspective (même rendu dans Mon équipe et Transferts) */}
+      <div className="mt-4 overflow-hidden rounded-[26px] shadow-[0_24px_60px_-24px_rgb(0_0_0/0.7)] ring-1 ring-white/12">
+        {/* Panneaux au bord du terrain */}
+        <div className="flex h-9 items-center justify-around bg-gradient-to-r from-spray via-[#9b5cff] to-sky px-3" aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element -- petit logo décoratif déjà en cache */}
+          <img src="/brand/logo.webp" alt="" width={70} height={20} className="h-5 w-auto drop-shadow" />
+          <span className="text-[11px] font-black tracking-tight text-white/95">Fantasy</span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- petit logo décoratif déjà en cache */}
+          <img src="/brand/logo.webp" alt="" width={70} height={20} className="h-5 w-auto drop-shadow" />
+        </div>
+
+        <div className="relative w-full" style={{ aspectRatio: `${PITCH_W} / ${PITCH_H}` }}>
+          <Pitch />
           {SPOTS.map((spot, i) => (
-            <div key={i} className="absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `${spot.left}%`, top: `${spot.top}%` }}>
+            <div key={i} className="absolute -translate-x-1/2 -translate-y-1/2 md:scale-[1.22]" style={{ left: `${spot.left}%`, top: `${spot.top}%` }}>
               <Token
                 key={draft.starters[i] ?? "vide"}
                 state={state}
@@ -509,46 +508,50 @@ export default function TeamScreen() {
           ))}
         </div>
 
-        {/* Entraîneur : à l'extérieur du terrain à gauche, aligné sur l'axe Y du gardien (desktop/tablette) */}
-        <div className="mt-3 flex items-center gap-4 rounded-[24px] p-3.5 card md:mt-0 md:absolute md:top-[86%] md:right-[calc(100%+14px)] md:-translate-y-1/2 md:flex-col md:items-center md:gap-1 md:px-2.5 md:py-3">
-          <span className="hidden text-[10px] font-bold tracking-wider uppercase text-dust md:block">Entraîneur</span>
-          <Token
-            key={draft.coach ?? "vide-coach"}
-            state={state}
-            playerId={draft.coach ?? null}
-            phase={activePhase}
-            showPoints={section === "team"}
-            disabled={!canTransfer}
-            emptyLabel="Entraîneur"
-            onClick={() => openSlot(COACH_SLOT)}
-          />
-          <div className="md:hidden">
-            <p className="font-semibold">Entraîneur</p>
-            <p className="mt-0.5 text-[13px] text-dust">
-              Nul +1 · Victoire +2 · Écart ≥ 2 : +3 (+1 / 2 buts) · Défaite 0.
-            </p>
-          </div>
-        </div>
-      </div>
+        {/* Banc : entraîneur (il marque selon le résultat) et remplaçant (il ne marque pas) */}
+        <div className="border-t border-white/15 bg-gradient-to-b from-[#0d4a33]/90 via-[#0b2e22]/90 to-wall/90 px-4 pt-2.5 pb-4">
+          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 md:gap-6">
+            {/* Zone technique, à gauche du terrain */}
+            <div className="flex flex-col items-center gap-1.5 rounded-[16px] border border-dashed border-white/25 bg-black/15 px-2.5 pt-1.5 pb-2.5 md:[&>button]:scale-110">
+              <span className="text-[10.5px] font-bold text-white/80">Entraîneur</span>
+              <Token
+                key={draft.coach ?? "vide-coach"}
+                state={state}
+                playerId={draft.coach ?? null}
+                phase={activePhase}
+                showPoints={section === "team"}
+                disabled={!canTransfer}
+                emptyLabel="Entraîneur"
+                onClick={() => openSlot(COACH_SLOT)}
+              />
+            </div>
 
-      {/* Banc */}
-      <div className="card mt-3 flex items-center gap-4 px-4 py-3.5">
-        <Token
-          key={draft.sub ?? "vide"}
-          state={state}
-          playerId={draft.sub}
-          phase={activePhase}
-          showPoints={section === "team"}
-          disabled={!canTransfer}
-          emptyLabel="Banc"
-          onClick={() => openSlot(SUB)}
-          bench
-        />
-        <div>
-          <p className="font-semibold">Sur le banc</p>
-          <p className="mt-0.5 text-[13px] text-dust">
-            {locked ? "Le remplaçant ne marque pas de points." : "Le remplaçant ne marque pas de points. Échange-le avec un titulaire du même poste sans utiliser de transfert."}
-          </p>
+            <p className="text-center text-[11px] leading-snug text-white/70">
+              L&apos;entraîneur marque selon le résultat : nul +1, victoire +2, +1 par 2 buts d&apos;écart. Le remplaçant ne marque pas.
+            </p>
+
+            {/* Banc des remplaçants, à droite */}
+            <div className="flex flex-col items-center gap-1.5 px-1 pt-1.5 pb-2.5 md:[&>button]:scale-110">
+              <span className="text-[10.5px] font-bold text-white/80">Remplaçant</span>
+              <Token
+                key={draft.sub ?? "vide"}
+                state={state}
+                playerId={draft.sub}
+                phase={activePhase}
+                showPoints={section === "team"}
+                disabled={!canTransfer}
+                highlight={swappingSub}
+                emptyLabel="Banc"
+                onClick={() => openSlot(SUB)}
+                bench
+              />
+            </div>
+          </div>
+          {!locked && (
+            <p className="mt-2.5 text-center text-[11.5px] leading-snug text-white/70">
+              Touche le remplaçant pour l&apos;échanger avec un titulaire du même poste, sans transfert.
+            </p>
+          )}
         </div>
       </div>
 

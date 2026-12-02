@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { POSITION_LABEL, POSITION_SHORT, fmtCost, fmtPrice } from "@/lib/format";
 import { getIndex, type AppState } from "@/lib/store";
 import type { Player, Position } from "@/lib/types";
+import CoachSuit from "./CoachSuit";
 import Crest from "./Crest";
 import { SearchIcon } from "./Icons";
 import Jersey from "./Jersey";
@@ -121,7 +122,11 @@ export default function PlayerPicker({
                 disabled={taken || tooExpensive}
                 onClick={() => onPick(player)}
               >
-                <Jersey primary={team.kit_primary_color} secondary={team.kit_secondary_color} size={36} label={team.name} />
+                {player.position === "COACH" ? (
+                  <CoachSuit team={team} size={36} />
+                ) : (
+                  <Jersey primary={team.kit_primary_color} secondary={team.kit_secondary_color} size={36} logo={team.logo_url} label={team.name} />
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{player.name}</span>
                   <span className="block truncate text-xs text-dust">
