@@ -663,39 +663,114 @@ export function updateTeams(patches: Map<string, Partial<Team>>) {
   return true;
 }
 
-export function updatePlayer(playerId: string, patch: Pick<Player, "name" | "position" | "price">) {
-  if (!state) return;
-  set({ players: state.players.map((p) => (p.id === playerId ? { ...p, ...patch } : p)) });
-  if (!HAS_SUPABASE) return;
-  void createClient()
-    .from("players")
-    .update(patch)
-    .eq("id", playerId)
-    .then(({ error }) => {
-      if (error) toast(error.message || "Impossible de modifier le joueur.", "error");
-    });
+export const MAX_TEAM_PLAYERS = 6;
+export const MAX_TEAM_COACHES = 1;
+
+function validateRosterChange(
+  players: Player[],
+  teamId: string,
+  name: string,
+  position: Position,
+  excludeId?: string,
+): string | null {
+  const normalized = name.trim().toLowerCase();
+  if (!normalized) return "Le nom est obligatoire.";
+  const teamRoster = players.filter((p) => p.team_id === teamId && p.id !== excludeId);
+  if (teamRoster.some((p) => p.name.trim().toLowerCase() === normalized && p.position === position)) {
+    return "Ce joueur existe déjà dans cette équipe à ce poste.";
+  }
+  if (position === "COACH") {
+    const coaches = teamRoster.filter((p) => p.position === "COACH").length;
+    if (coaches >= MAX_TEAM_COACHES) return `Limite atteinte : ${MAX_TEAM_COACHES} coach maximum par équipe.`;
+  } else {
+    const fieldPlayers = teamRoster.filter((p) => p.position !== "COACH").length;
+    if (fieldPlayers >= MAX_TEAM_PLAYERS) return `Limite atteinte : ${MAX_TEAM_PLAYERS} joueurs maximum par équipe.`;
+  }
+  return null;
 }
 
-export function addPlayer(teamId: string, name: string, position: Position, price: number) {
-  if (!state) return;
-  if (!HAS_SUPABASE) {
-    set({ players: [...state.players, { id: `p-new-${Date.now()}`, team_id: teamId, name, position, price }] });
-    return;
+export async function updatePlayer(
+  playerId: string,
+  patch: Pick<Player, "name" | "position" | "price">,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!state) return { ok: false, error: "Store non initialisé." };
+  const current = state.players.find((p) => p.id === playerId);
+  if (!current) return { ok: false, error: "Joueur introuvable." };
+
+  const validationError = validateRosterChange(state.players, current.team_id, patch.name, patch.position, playerId);
+  if (validationError) return { ok: false, error: validationError };
+
+  const previous = state.players;
+  set({ players: state.players.map((p) => (p.id === playerId ? { ...p, ...patch } : p)) });
+  if (!HAS_SUPABASE) return { ok: true };
+
+  const { error } = await createClient().from("players").update(patch).eq("id", playerId);
+  if (error) {
+    set({ players: previous });
+    return { ok: false, error: error.message || "Impossible de modifier le joueur." };
   }
-  void createClient()
+  return { ok: true };
+}
+
+export async function addPlayer(
+  teamId: string,
+  name: string,
+  position: Position,
+  price: number,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!state) return { ok: false, error: "Store non initialisé." };
+
+  const validationError = validateRosterChange(state.players, teamId, name, position);
+  if (validationError) return { ok: false, error: validationError };
+
+  if (!HAS_SUPABASE) {
+    set({ players: [...state.players, { id: `p-new-${Date.now()}`, team_id: teamId, name: name.trim(), position, price }] });
+    return { ok: true };
+  }
+
+  const { data, error } = await createClient()
     .from("players")
-    .insert({ team_id: teamId, name, position, price })
+    .insert({ team_id: teamId, name: name.trim(), position, price })
     .select("id, team_id, name, position, price")
-    .single()
-    .then(({ data, error }) => {
-      if (error || !data || !state) {
-        toast(error?.message || "Impossible d'ajouter le joueur.", "error");
-        return;
-      }
-      set({
-        players: [...state.players, { id: data.id, team_id: data.team_id, name: data.name, position: data.position as Position, price: Number(data.price) }],
-      });
-    });
+    .single();
+  if (error || !data || !state) {
+    return { ok: false, error: error?.message || "Impossible d'ajouter le joueur." };
+  }
+  set({
+    players: [
+      ...state.players,
+      {
+        id: data.id,
+        team_id: data.team_id,
+        name: data.name,
+        position: data.position === "GK" ? "GK" : data.position === "COACH" ? "COACH" : "PLAYER",
+        price: Number(data.price),
+      },
+    ],
+  });
+  return { ok: true };
+}
+
+export async function deletePlayer(playerId: string): Promise<{ ok: boolean; error?: string }> {
+  if (!state) return { ok: false, error: "Store non initialisé." };
+  const previous = state.players;
+
+  if (!HAS_SUPABASE) {
+    set({ players: state.players.filter((p) => p.id !== playerId) });
+    return { ok: true };
+  }
+
+  const { error } = await createClient().from("players").delete().eq("id", playerId);
+  if (error) {
+    set({ players: previous });
+    const msg = error.message.toLowerCase();
+    if (msg.includes("foreign key") || msg.includes("violates")) {
+      return { ok: false, error: "Impossible de supprimer : ce joueur est déjà présent dans un match ou une équipe fantasy." };
+    }
+    return { ok: false, error: error.message || "Impossible de supprimer le joueur." };
+  }
+  set({ players: state.players.filter((p) => p.id !== playerId) });
+  return { ok: true };
 }
 
 /** Modifie le barème. Les actions déjà saisies gardent les points attribués au moment de la saisie. */
