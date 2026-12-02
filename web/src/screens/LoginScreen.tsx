@@ -97,7 +97,19 @@ export default function LoginScreen() {
       },
     });
     setBusy(false);
-    if (signUpErr) return setError("Inscription impossible avec cet email.");
+    if (signUpErr) {
+      const msg = signUpErr.message.toLowerCase();
+      if (msg.includes("already registered") || msg.includes("already exists")) {
+        return setError("Un compte existe déjà avec cet email. Connecte-toi ou clique sur « Continuer avec Google ».");
+      }
+      if (msg.includes("rate limit") || msg.includes("too many")) {
+        return setError("Trop de tentatives d'envoi d'email. Utilise « Continuer avec Google » ou réessaie dans quelques minutes.");
+      }
+      if (msg.includes("password")) {
+        return setError("Mot de passe refusé : choisis un mot de passe plus sûr (8+ caractères, lettres et chiffres).");
+      }
+      return setError(`Inscription impossible : ${signUpErr.message}`);
+    }
 
     if (!data.session) {
       setInfo("Compte créé ! Vérifie ta boîte mail pour confirmer ton adresse avant de te connecter.");
