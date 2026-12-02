@@ -175,7 +175,7 @@ export function buildDemo(now: number): DemoData {
     logo_url: `/teams/${short.toLowerCase()}.webp`,
     kit_primary_color: primary,
     kit_secondary_color: secondary,
-    group: "ABCDEFGH"[i % 8],
+    group: "ABCDEFGH"[Math.floor(i / 4)],
   }));
 
   const players: Player[] = teams.flatMap((team, i) => {
@@ -235,7 +235,7 @@ export function buildDemo(now: number): DemoData {
     let k = 0;
     for (const [a, b] of round) {
       for (let g = 0; g < 8; g++) {
-        const inGroup = [g, g + 8, g + 16, g + 24];
+        const inGroup = [4 * g, 4 * g + 1, 4 * g + 2, 4 * g + 3];
         matches.push({
           id: `m-${r + 1}-${k + 1}`,
           phase_id: phases[r].id,

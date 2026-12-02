@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { POSITION_LABEL, POSITION_SHORT, fmtPrice } from "@/lib/format";
+import { POSITION_LABEL, POSITION_SHORT, fmtCost, fmtPrice } from "@/lib/format";
 import { getIndex, type AppState } from "@/lib/store";
 import type { Player, Position } from "@/lib/types";
+import Crest from "./Crest";
 import { SearchIcon } from "./Icons";
 import Jersey from "./Jersey";
+import Select from "./Select";
 import Sheet from "./Sheet";
 
 const FILTERS: (Position | "ALL")[] = ["ALL", "GK", "PLAYER"];
@@ -43,18 +45,25 @@ export default function PlayerPicker({
       .filter((p) => (lockedPosition ? p.position === lockedPosition : p.position !== "COACH" && (activePosition === "ALL" || p.position === activePosition)))
       .filter((p) => !teamId || p.team_id === teamId)
       .filter((p) => !q || p.name.toLowerCase().includes(q) || index.team.get(p.team_id)!.name.toLowerCase().includes(q))
-      .sort((a, b) => (index.total.get(b.id) ?? 0) - (index.total.get(a.id) ?? 0) || b.price - a.price);
+      .sort(
+        (a, b) =>
+          (index.total.get(b.id) ?? 0) - (index.total.get(a.id) ?? 0) ||
+          b.price - a.price ||
+          index.team.get(a.team_id)!.name.localeCompare(index.team.get(b.team_id)!.name, "fr") ||
+          Number(b.position === "GK") - Number(a.position === "GK") ||
+          a.name.localeCompare(b.name, "fr"),
+      );
   }, [state.players, index, query, lockedPosition, activePosition, teamId]);
 
   return (
     <Sheet title={title} onClose={onClose} tall>
       <div className="sticky top-0 z-10 -mx-5 space-y-2.5 bg-sheet/90 px-5 pt-1 pb-3 backdrop-blur-xl">
         <label className="relative block">
-          <span className="sr-only">Chercher un joueur ou un club</span>
+          <span className="sr-only">{lockedPosition === "COACH" ? "Chercher un entraîneur ou un club" : "Chercher un joueur ou un club"}</span>
           <SearchIcon size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-dust" />
           <input
             className="field pl-10"
-            placeholder="Chercher un joueur ou un club"
+            placeholder={lockedPosition === "COACH" ? "Chercher un entraîneur ou un club" : "Chercher un joueur ou un club"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -80,26 +89,32 @@ export default function PlayerPicker({
               ))}
             </div>
           )}
-          <select
-            aria-label="Filtrer par club"
-            className="h-9 max-w-[44%] rounded-full bg-sheet px-3 text-xs font-semibold text-chalk shadow-[inset_0_0_0_1px_rgb(255_255_255/0.14)]"
+          <Select
+            label="Filtrer par club"
+            size="sm"
+            className="max-w-[46%] shrink-0"
             value={teamId}
-            onChange={(e) => setTeamId(e.target.value)}
-          >
-            <option value="">Tous les clubs</option>
-            {state.teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+            onChange={setTeamId}
+            options={[
+              { value: "", label: "Tous les clubs" },
+              ...[...state.teams]
+                .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+                .map((t) => ({ value: t.id, label: t.name, icon: <Crest team={t} size={24} /> })),
+            ]}
+          />
         </div>
         <p className="text-xs text-dust">
-          Budget disponible pour cette place : <strong className="tabular text-chalk">{fmtPrice(budgetLeft)}</strong>
+          {lockedPosition === "COACH" ? (
+            "L'entraîneur ne coûte rien : il marque selon le résultat de son équipe."
+          ) : (
+            <>
+              Budget disponible pour cette place : <strong className="tabular text-chalk">{fmtPrice(budgetLeft)}</strong>
+            </>
+          )}
         </p>
       </div>
 
-      {list.length === 0 && <p className="py-10 text-center text-sm text-dust">Aucun joueur ne correspond. Modifie ta recherche ou les filtres.</p>}
+      {list.length === 0 && <p className="py-10 text-center text-sm text-dust">{lockedPosition === "COACH" ? "Aucun entraîneur ne correspond." : "Aucun joueur ne correspond."} Modifie ta recherche ou le club choisi.</p>}
       <ul>
         {list.map((player) => {
           const team = index.team.get(player.team_id)!;
@@ -120,7 +135,7 @@ export default function PlayerPicker({
                   </span>
                 </span>
                 <span className="text-right">
-                  <span className="tabular block font-bold">{fmtPrice(player.price)}</span>
+                  <span className="tabular block font-bold">{fmtCost(player.price)}</span>
                   <span className="tabular block text-xs text-dust">{index.total.get(player.id) ?? 0} pts</span>
                 </span>
               </button>

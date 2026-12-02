@@ -8,7 +8,7 @@ import Jersey from "@/components/Jersey";
 import PlayerPicker from "@/components/PlayerPicker";
 import Sheet from "@/components/Sheet";
 import { BUDGET } from "@/lib/demo";
-import { EVENT_LABEL, POSITION_LABEL, fmtCountdown, fmtPoints, fmtPrice, shortName } from "@/lib/format";
+import { EVENT_LABEL, POSITION_LABEL, fmtCost, fmtCountdown, fmtPoints, fmtPrice, shortName } from "@/lib/format";
 import {
   countTransfers,
   currentPhase,
@@ -142,7 +142,7 @@ function Token({
 
   const displayedPts = isCaptain ? points * 2 : points;
   const badge = !showPoints
-    ? fmtPrice(player.price)
+    ? fmtCost(player.price)
     : matchNotStarted
       ? opponent
         ? `vs ${opponent.short_name}`
@@ -632,7 +632,7 @@ export default function TeamScreen() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{team.name}</p>
                     <p className="text-sm text-dust">
-                      {POSITION_LABEL[selected.position]}, {fmtPrice(selected.price)}
+                      {POSITION_LABEL[selected.position]}, {selected.price > 0 ? fmtPrice(selected.price) : "gratuit"}
                     </p>
                   </div>
                   <p className="tabular text-right font-display text-[32px] leading-none">

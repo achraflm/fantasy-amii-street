@@ -50,8 +50,12 @@ export default function MatchesScreen() {
 
       {matches.length === 0 && (
         <div className="card mt-4 p-5">
-          <p className="font-semibold">Affiche à venir</p>
-          <p className="mt-1 text-sm text-dust">Les rencontres de cette phase seront connues à la fin de la phase précédente.</p>
+          <p className="font-semibold">{phase ? "Affiche à venir" : "Calendrier à venir"}</p>
+          <p className="mt-1 text-sm text-dust">
+            {phase
+              ? "Les rencontres de cette phase seront connues à la fin de la phase précédente."
+              : "Les matchs apparaîtront ici dès que l'organisation aura publié la première journée."}
+          </p>
         </div>
       )}
 

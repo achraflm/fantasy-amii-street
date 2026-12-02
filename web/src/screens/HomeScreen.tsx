@@ -31,6 +31,9 @@ function Section({ title, href, link, children, className = "" }: { title: strin
 
 const RING = 2 * Math.PI * 34;
 
+/** « Yassine El Amrani » → « El Amrani » ; un nom d'un seul mot reste entier. */
+const lastName = (name: string) => name.split(" ").slice(1).join(" ") || name;
+
 /** Anneau qui se vide à l'approche de la deadline, avec la date au centre. */
 function DeadlineRing({ fraction, day, month }: { fraction: number; day: string; month: string }) {
   return (
@@ -81,6 +84,10 @@ export default function HomeScreen() {
   const points = current ? squadPoints(state, squad, current.id) : 0;
   const table = standings(state);
   const me = table.find((row) => row.me);
+  // Ceux qui marquent pour moi sur la phase en cours : les 5 titulaires puis l'entraîneur.
+  const scorers = [...(squad?.starters ?? []), squad?.coach ?? null]
+    .map((id) => (id ? index.player.get(id) : undefined))
+    .filter((p) => p !== undefined);
   const nextSquad = next ? state.squads[next.id] : undefined;
   const nextReady = Boolean(nextSquad && squadIsComplete(nextSquad));
   // Part du temps restant entre la deadline précédente et la prochaine.
@@ -109,6 +116,18 @@ export default function HomeScreen() {
         </section>
       )}
 
+      {state.phases.length === 0 && (
+        <section className="card p-5">
+          <h2 className="text-[19px] font-bold tracking-tight">Le coup d&apos;envoi approche</h2>
+          <p className="mt-1 text-sm text-dust">
+            Le calendrier n&apos;est pas encore publié. En attendant, découvre les {state.teams.length} équipes et leurs effectifs.
+          </p>
+          <Link href="/clubs" className="btn btn-ghost mt-4">
+            Voir les équipes
+          </Link>
+        </section>
+      )}
+
       {live && <LiveWidget state={state} match={live} now={now} />}
 
       {/* Mon équipe sur la phase en cours */}
@@ -129,21 +148,27 @@ export default function HomeScreen() {
                 </p>
               )}
             </div>
-            <ul className="mt-5 grid grid-cols-5 gap-1 border-t border-white/10 pt-4">
-              {squad.starters.map((id, i) => {
-                const player = id ? index.player.get(id) : undefined;
-                if (!player) return null;
+            <ul className="mt-5 flex border-t border-white/10 pt-4">
+              {scorers.map((player, i) => {
                 const team = index.team.get(player.team_id)!;
                 const pts = index.byPhase.get(`${current.id}:${player.id}`) ?? 0;
+                const isCoach = player.position === "COACH";
                 return (
-                  <li key={player.id} className="pop flex min-w-0 flex-col items-center gap-0.5 text-center" style={{ animationDelay: `${300 + i * 60}ms` }}>
-                    <Jersey primary={team.kit_primary_color} secondary={team.kit_secondary_color} size={38} label={team.name} />
-                    <span className="w-full truncate text-[10.5px] text-dust">{player.name.split(" ").slice(1).join(" ")}</span>
+                  <li
+                    key={player.id}
+                    className={`pop flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center ${isCoach ? "ml-1 border-l border-white/10 pl-1" : ""}`}
+                    style={{ animationDelay: `${300 + i * 60}ms` }}
+                  >
+                    <Jersey primary={team.kit_primary_color} secondary={team.kit_secondary_color} size={scorers.length > 5 ? 34 : 38} label={team.name} />
+                    <span className="w-full truncate text-[10.5px] text-dust">{isCoach ? "Coach" : lastName(player.name)}</span>
                     <span className={`tabular text-sm font-bold ${pts < 0 ? "text-spray" : ""}`}>{pts}</span>
                   </li>
                 );
               })}
             </ul>
+            {squad.transfer_cost ? (
+              <p className="mt-3 text-xs text-spray">Dont {-squad.transfer_cost} pts de pénalité de transferts.</p>
+            ) : null}
           </Link>
         </Section>
       )}
@@ -151,7 +176,7 @@ export default function HomeScreen() {
       {!state.user && (
         <section className="card p-5">
           <h2 className="text-[19px] font-bold tracking-tight">Rejoins le classement</h2>
-          <p className="mt-1 text-sm text-dust">Connecte-toi pour composer ton équipe de 5 titulaires et 1 remplaçant avec 30 M de budget.</p>
+          <p className="mt-1 text-sm text-dust">Connecte-toi pour composer ton équipe : 5 titulaires, 1 remplaçant et 1 entraîneur, avec 30 M de budget.</p>
           <Link href="/connexion" className="btn btn-primary mt-4">
             Se connecter
           </Link>
@@ -166,12 +191,17 @@ export default function HomeScreen() {
             ))}
           </ul>
         ) : (
-          <p className="card p-4 text-sm text-dust">Le calendrier de la suite du tournoi arrive après le tirage au sort.</p>
+          <p className="card p-4 text-sm text-dust">
+            {state.matches.length ? "Les prochaines affiches seront connues à la fin de la phase en cours." : "Aucun match programmé pour le moment."}
+          </p>
         )}
       </Section>
 
-      <Section title="Classement général" href="/classement" link="Voir tout">
-        <ol className="card overflow-hidden">
+      <Section title="Classement général" href={table.length ? "/classement" : undefined} link="Voir tout">
+        {table.length === 0 && (
+          <p className="card p-4 text-sm text-dust">Personne n&apos;est encore inscrit. Crée ton équipe pour ouvrir le classement.</p>
+        )}
+        <ol className={`card overflow-hidden ${table.length ? "" : "hidden"}`}>
           {[...table.slice(0, 3), ...(me && me.rank > 3 ? [me] : [])].map((row) => (
             <li key={row.id} className={`flex items-center gap-3 border-b border-white/8 px-4 py-3 last:border-0 ${row.me ? "bg-marker/12" : ""}`}>
               <span className="tabular w-7 font-display text-lg leading-none text-dust">{row.rank}</span>
@@ -185,7 +215,7 @@ export default function HomeScreen() {
         </ol>
       </Section>
 
-      <Section title="Les 32 équipes" href="/clubs" link="Effectifs" className="min-w-0 md:col-span-2">
+      <Section title={`Les ${state.teams.length} équipes`} href="/clubs" link="Effectifs" className="min-w-0 md:col-span-2">
         <ul className="no-scrollbar -mx-4 flex gap-2.5 overflow-x-auto px-4 pb-2">
           {state.teams.map((team) => (
             <li key={team.id}>

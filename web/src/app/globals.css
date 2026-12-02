@@ -368,6 +368,17 @@ select optgroup {
 .sheet-panel {
   animation: sheet-up 420ms var(--ease-out-soft) both;
 }
+/* Liste d'un menu déroulant : s'ouvre depuis son bouton */
+@keyframes menu-in {
+  from {
+    transform: scale(0.96) translateY(-4px);
+    opacity: 0;
+  }
+}
+.menu-in {
+  animation: menu-in 180ms var(--ease-out-soft) both;
+  transform-origin: top center;
+}
 @keyframes fade-in {
   from {
     opacity: 0;

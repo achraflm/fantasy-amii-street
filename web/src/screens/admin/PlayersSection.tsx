@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { ChevronIcon, MinusIcon, PlusIcon } from "@/components/Icons";
+import Crest from "@/components/Crest";
 import Jersey from "@/components/Jersey";
+import Select from "@/components/Select";
 import Sheet from "@/components/Sheet";
 import { POSITION_LABEL, POSITION_SHORT, fmtPrice } from "@/lib/format";
 import {
@@ -204,16 +206,15 @@ export default function PlayersSection({ state }: { state: AppState }) {
 
   return (
     <div className="space-y-4">
-      <label className="block text-sm font-semibold">
-        Équipe
-        <select className="field mt-1.5 font-normal" value={team.id} onChange={(e) => setTeamId(e.target.value)}>
-          {state.teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div>
+        <p className="mb-1.5 text-sm font-semibold">Équipe</p>
+        <Select
+          label="Équipe"
+          value={team.id}
+          onChange={setTeamId}
+          options={state.teams.map((t) => ({ value: t.id, label: t.name, icon: <Crest team={t} size={26} /> }))}
+        />
+      </div>
 
       {/* Indicateur des quotas (max 6 joueurs + 1 coach) */}
       <div className="card grid grid-cols-2 divide-x divide-white/10 py-3 text-center">

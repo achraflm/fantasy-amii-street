@@ -20,7 +20,7 @@ export interface Team {
   logo_url: string | null;
   kit_primary_color: string;
   kit_secondary_color: string;
-  /** Poule (données de démo, pas encore en base). */
+  /** Lettre de la poule, de A à H (colonne teams.group_name, sans le préfixe « Poule »). Vide tant que le tirage n'est pas fait. */
   group: string;
 }
 

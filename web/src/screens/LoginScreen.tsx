@@ -126,7 +126,7 @@ export default function LoginScreen() {
     <div className="stagger mx-auto flex min-h-dvh max-w-sm flex-col justify-center py-10">
       <Logo variant="banner" className="mb-8" />
       <h1 className="text-[26px] font-bold tracking-tight">{mode === "signin" ? "Connecte-toi" : "Crée ton compte"}</h1>
-      <p className="mt-1 text-sm text-dust">Ton équipe de 5 + 1 remplaçant t&apos;attend sur le bitume.</p>
+      <p className="mt-1 text-sm text-dust">Cinq titulaires, un remplaçant, un entraîneur : ton équipe t&apos;attend sur le bitume.</p>
 
       <button type="button" className="btn mt-6 w-full bg-white text-black disabled:opacity-60" disabled={busy} onClick={withGoogle}>
         <GoogleMark /> {busy ? "Redirection vers Google…" : "Continuer avec Google"}

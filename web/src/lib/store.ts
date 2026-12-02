@@ -243,6 +243,13 @@ async function loadLeaderboard() {
   set({ leaderboard, phaseScores });
 }
 
+/** La base stocke « Poule A » ; l'interface ne garde que la lettre (vide si la poule n'est pas encore tirée). */
+function groupLetter(groupName: string | null | undefined): string {
+  return (groupName ?? "").replace(/^(poule|groupe)\s+/i, "").trim();
+}
+
+let loadErrorShown = false;
+
 export async function refreshSupabaseData() {
   if (!HAS_SUPABASE) return;
   const supabase = createClient();
@@ -256,6 +263,13 @@ export async function refreshSupabaseData() {
     supabase.from("scoring_rules").select("event_type, points"),
   ]);
 
+  // Base injoignable ou migrations non appliquées : on le dit une fois, plutôt qu'un écran vide sans explication.
+  const failed = [teamsRes, playersRes, phasesRes, matchesRes, eventsRes, rulesRes].find((r) => r.error);
+  if (failed && !loadErrorShown) {
+    loadErrorShown = true;
+    queueMicrotask(() => toast("Impossible de charger les données du tournoi. Réessaie dans un instant.", "error"));
+  }
+
   const scoring: Record<EventType, number> = { ...SCORING };
   for (const r of rulesRes.data ?? []) {
     if (r.event_type in scoring) scoring[r.event_type as EventType] = r.points;
@@ -268,7 +282,7 @@ export async function refreshSupabaseData() {
     logo_url: t.logo_url,
     kit_primary_color: t.kit_primary_color,
     kit_secondary_color: t.kit_secondary_color,
-    group: t.group_name ?? "Tournoi",
+    group: groupLetter(t.group_name),
   }));
 
   const players: Player[] = (playersRes.data ?? []).map((p) => ({

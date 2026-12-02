@@ -21,7 +21,7 @@ export default function LiveWidget({ state, match, now }: { state: AppState; mat
   return (
     <section className="glass p-5" aria-label={`En direct : ${home.name} ${score.home}, ${away.name} ${score.away}`}>
       <p className="flex items-center gap-2 text-xs font-semibold text-spray">
-        <span className="live-dot" /> En direct, poule {home.group}
+        <span className="live-dot" /> {home.group && home.group === away.group ? `En direct, poule ${home.group}` : "En direct"}
       </p>
       <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">

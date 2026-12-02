@@ -56,7 +56,7 @@ export default function LeaderboardScreen() {
     <div className="stagger mx-auto max-w-2xl">
       <div>
         <h1 className="text-[30px] font-bold tracking-tight">Classement</h1>
-        <p className="text-sm text-dust">{table.length} équipes en lice</p>
+        <p className="text-sm text-dust">{table.length > 1 ? `${table.length} équipes en lice` : table.length === 1 ? "1 équipe en lice" : "Aucune équipe inscrite"}</p>
         <div className="segmented mt-3" role="group" aria-label="Période du classement">
           {(
             [
@@ -86,7 +86,9 @@ export default function LeaderboardScreen() {
       </label>
 
       {filtered.length === 0 ? (
-        <p className="card mt-4 p-5 text-sm text-dust">Personne ne correspond à « {query} ».</p>
+        <p className="card mt-4 p-5 text-sm text-dust">
+          {q ? `Personne ne correspond à « ${query} ».` : "Personne n'est encore inscrit. Le classement s'ouvrira avec la première équipe enregistrée."}
+        </p>
       ) : (
         <ol className="card mt-4 overflow-hidden">
           {visible.map((row) => (

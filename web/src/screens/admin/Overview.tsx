@@ -17,6 +17,19 @@ export default function Overview({ state, go }: { state: AppState; go: (section:
   const finished = state.matches.filter((m) => m.status === "finished").length;
   const withLogo = state.teams.filter((t) => t.logo_url).length;
 
+  // Effectifs : joueurs et entraîneurs se comptent à part, et une équipe peut ne pas encore avoir rendu sa liste.
+  const coaches = state.players.filter((p) => p.position === "COACH");
+  const fieldCount = state.players.length - coaches.length;
+  const staffed = new Set(state.players.filter((p) => p.position !== "COACH").map((p) => p.team_id));
+  const coached = new Set(coaches.map((p) => p.team_id));
+  const noRoster = state.teams.filter((t) => !staffed.has(t.id));
+  const noCoach = state.teams.filter((t) => staffed.has(t.id) && !coached.has(t.id));
+  const rosterDetail = noRoster.length
+    ? `Effectif manquant : ${noRoster.map((t) => t.short_name).join(", ")}`
+    : noCoach.length
+      ? `Sans entraîneur : ${noCoach.map((t) => t.short_name).join(", ")}`
+      : `${fieldCount} joueurs et ${coaches.length} entraîneurs enregistrés`;
+
   const participantCount = state.mode === "supabase" ? state.leaderboard.length : state.managers.length + (state.user ? 1 : 0);
 
   const tiles: { label: string; value: number; suffix?: string; section: AdminSection }[] = [
@@ -69,7 +82,7 @@ export default function Overview({ state, go }: { state: AppState; go: (section:
                   ? "Les " + withLogo + " équipes ont leur logo. Tu peux en remplacer un ou ajuster un maillot."
                   : state.teams.length - withLogo + " équipes utilisent encore un écusson provisoire",
               ],
-              ["players", "Vérifier les effectifs et les prix", `${state.players.length} joueurs enregistrés`],
+              ["players", noRoster.length ? "Compléter les effectifs" : "Vérifier les effectifs et les prix", rosterDetail],
               ["calendar", "Importer le calendrier d'une phase", "Fichier JSON validé avant l'enregistrement"],
             ] as [AdminSection, string, string][]
           ).map(([section, title, detail]) => (
