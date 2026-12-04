@@ -52,6 +52,37 @@ interface Saved extends Pick<AppState, "squads" | "user" | "teamName" | "players
 }
 const DEMO_USER: User = { name: "Compte démo", email: "demo@arti-street.ma", role: "admin" };
 const SEEN_KEY = "fas:notices-seen";
+const ORDER_KEY = "fas:squad-order";
+
+/** Ordre des 5 titulaires tel que placé par l'étudiant, par journée (cet appareil). */
+function readSquadOrder(): Record<string, (string | null)[]> {
+  try {
+    return JSON.parse(localStorage.getItem(ORDER_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+function rememberSquadOrder(phaseId: string, starters: (string | null)[]) {
+  try {
+    localStorage.setItem(ORDER_KEY, JSON.stringify({ ...readSquadOrder(), [phaseId]: starters }));
+  } catch {
+    // stockage indisponible : l'ordre de la base (pick_order) reste utilisé
+  }
+}
+
+/**
+ * Remet les titulaires dans l'ordre choisi par l'étudiant quand c'est la même équipe :
+ * d'abord l'équipe déjà affichée, sinon l'ordre mémorisé sur l'appareil. Sinon, l'ordre de la base.
+ */
+function keepChosenOrder(phaseId: string, fromDb: (string | null)[]): (string | null)[] {
+  const sameSet = (a: (string | null)[]) =>
+    a.length === fromDb.length && [...a].sort().join("|") === [...fromDb].sort().join("|");
+  const shown = state?.squads[phaseId]?.starters;
+  if (shown && sameSet(shown)) return shown;
+  const remembered = readSquadOrder()[phaseId];
+  if (remembered && sameSet(remembered)) return remembered;
+  return fromDb;
+}
 
 function readSeenAt(): number {
   try {
@@ -182,14 +213,21 @@ async function loadUserAndSquads() {
     phase_id: string;
     transfers_made?: number | null;
     transfer_cost?: number | null;
-    fantasy_squad_players: { player_id: string; is_starter: boolean; is_captain?: boolean }[] | null;
+    fantasy_squad_players: { player_id: string; is_starter: boolean; is_captain?: boolean; pick_order?: number }[] | null;
   };
   let squadRows: SquadRow[] | null = null;
 
-  const fullRes = await supabase
+  // pick_order (0012) donne l'ordre d'enregistrement ; sans lui, la base renvoie les joueurs dans un ordre arbitraire.
+  const orderedRes = await supabase
     .from("fantasy_squads")
-    .select("id, phase_id, transfers_made, transfer_cost, fantasy_squad_players(player_id, is_starter, is_captain)")
+    .select("id, phase_id, transfers_made, transfer_cost, fantasy_squad_players(player_id, is_starter, is_captain, pick_order)")
     .eq("user_id", authUser.id);
+  const fullRes = orderedRes.error
+    ? await supabase
+        .from("fantasy_squads")
+        .select("id, phase_id, transfers_made, transfer_cost, fantasy_squad_players(player_id, is_starter, is_captain)")
+        .eq("user_id", authUser.id)
+    : orderedRes;
 
   if (!fullRes.error) {
     squadRows = (fullRes.data ?? []) as unknown as SquadRow[];
@@ -205,19 +243,19 @@ async function loadUserAndSquads() {
   const playerById = new Map((state?.players ?? []).map((p) => [p.id, p]));
   const squads: Record<string, Squad> = squadRows ? {} : { ...(state?.squads ?? {}) };
   for (const row of squadRows ?? []) {
-    const picks = row.fantasy_squad_players ?? [];
+    const picks = [...(row.fantasy_squad_players ?? [])].sort((a, b) => (a.pick_order ?? 0) - (b.pick_order ?? 0));
     const starterIds = picks.filter((p) => p.is_starter).map((p) => p.player_id);
     const coachId = starterIds.find((id) => playerById.get(id)?.position === "COACH") ?? null;
     const onPitch = starterIds.filter((id) => id !== coachId);
     const gkId = onPitch.find((id) => playerById.get(id)?.position === "GK") ?? null;
     const fieldIds = onPitch.filter((id) => id !== gkId);
-    const starters: (string | null)[] = [
+    const starters = keepChosenOrder(row.phase_id, [
       fieldIds[0] ?? null,
       fieldIds[1] ?? null,
       fieldIds[2] ?? null,
       fieldIds[3] ?? null,
       gkId ?? fieldIds[4] ?? null,
-    ];
+    ]);
     const sub = picks.find((p) => !p.is_starter)?.player_id ?? null;
     const captain = picks.find((p) => p.is_starter && p.is_captain && onPitch.includes(p.player_id))?.player_id ?? starters[0] ?? null;
     squads[row.phase_id] = {
@@ -498,6 +536,7 @@ export async function saveSquad(phaseId: string, squad: Squad): Promise<{ ok: bo
     return { ok: false, error: error.message || "Enregistrement refusé par le serveur." };
   }
 
+  rememberSquadOrder(phaseId, squad.starters);
   set({ squads: { ...state.squads, [phaseId]: enriched } });
   if (rpcPhaseId === null) {
     await refreshSupabaseData();
