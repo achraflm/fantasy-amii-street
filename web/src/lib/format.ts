@@ -1,4 +1,4 @@
-import type { EventType, Position } from "./types";
+import type { EventType, Position, ScoringKey } from "./types";
 
 const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const day = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
@@ -52,14 +52,45 @@ export const POSITION_SHORT: Record<Position, string> = { GK: "Gardien", PLAYER:
 
 export const EVENT_LABEL: Record<EventType, string> = {
   participation: "Titulaire",
+  sub_appearance: "Entré en jeu",
   goal: "But",
   assist: "Passe décisive",
   clean_sheet: "Clean sheet",
+  saves_3: "3 arrêts",
+  penalty_save: "Penalty arrêté",
+  defensive_contribution: "Contributions défensives",
+  bonus_3: "Bonus 1er",
+  bonus_2: "Bonus 2e",
+  bonus_1: "Bonus 3e",
+  penalty_miss: "Penalty raté",
+  goals_conceded_2: "2 buts encaissés",
   yellow_card: "Carton jaune",
   red_card: "Carton rouge",
   own_goal: "But contre son camp",
   coach_points: "Résultat entraîneur",
 };
+
+/** Barème affiché (règles du jeu, administration), dans l'ordre de lecture, avec ce qui déclenche chaque ligne. */
+export const SCORING_RULES: { key: ScoringKey; label: string; detail: string }[] = [
+  { key: "participation", label: "Titulaire", detail: "Sur le terrain au coup d'envoi (au moins la moitié du match)" },
+  { key: "sub_appearance", label: "Entré en jeu", detail: "Moins de la moitié du match" },
+  { key: "goal_gk", label: "But d'un gardien", detail: "Par but marqué" },
+  { key: "goal", label: "But d'un joueur", detail: "Par but marqué" },
+  { key: "assist", label: "Passe décisive", detail: "Dernière passe ou touche avant le but, tir repoussé, penalty ou coup franc obtenu" },
+  { key: "clean_sheet", label: "Clean sheet gardien", detail: "Aucun but encaissé, s'il a joué" },
+  { key: "clean_sheet_player", label: "Clean sheet joueur", detail: "Aucun but encaissé, s'il a joué" },
+  { key: "saves_3", label: "3 arrêts", detail: "Gardien, par tranche de 3 tirs arrêtés" },
+  { key: "penalty_save", label: "Penalty arrêté", detail: "Par penalty arrêté" },
+  { key: "defensive_contribution", label: "Contributions défensives", detail: "10 dégagements, contres, interceptions, tacles ou récupérations dans le match" },
+  { key: "bonus_3", label: "Bonus meilleur joueur", detail: "Choisi par l'organisation à la fin du match" },
+  { key: "bonus_2", label: "Bonus 2e meilleur joueur", detail: "Choisi par l'organisation à la fin du match" },
+  { key: "bonus_1", label: "Bonus 3e meilleur joueur", detail: "Choisi par l'organisation à la fin du match" },
+  { key: "penalty_miss", label: "Penalty raté", detail: "Par penalty manqué" },
+  { key: "goals_conceded_2", label: "Buts encaissés", detail: "Gardien, par tranche de 2 buts encaissés" },
+  { key: "yellow_card", label: "Carton jaune", detail: "Avertissement" },
+  { key: "red_card", label: "Carton rouge", detail: "Expulsion" },
+  { key: "own_goal", label: "But contre son camp", detail: "Par but contre son camp" },
+];
 
 /**
  * Points entraîneur en fin de match :

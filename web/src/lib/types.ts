@@ -3,15 +3,28 @@
 
 export type Position = "GK" | "PLAYER" | "COACH";
 export type MatchStatus = "scheduled" | "live" | "finished";
+/** Actions d'un match (match_events.event_type), barème inspiré de la FPL adapté au 5 contre 5 (migration 0013). */
 export type EventType =
   | "participation"
+  | "sub_appearance"
   | "goal"
   | "assist"
+  | "clean_sheet"
+  | "saves_3"
+  | "penalty_save"
+  | "defensive_contribution"
+  | "bonus_3"
+  | "bonus_2"
+  | "bonus_1"
+  | "penalty_miss"
+  | "goals_conceded_2"
   | "yellow_card"
   | "red_card"
-  | "clean_sheet"
   | "own_goal"
   | "coach_points";
+
+/** Règles du barème : une action, ou une action propre à un poste (« <action>_<poste> »), comme en base. */
+export type ScoringKey = EventType | "goal_gk" | "clean_sheet_player";
 
 export interface Team {
   id: string;

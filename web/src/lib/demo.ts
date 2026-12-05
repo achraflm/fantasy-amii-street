@@ -3,18 +3,36 @@
 // À remplacer par les requêtes Supabase.
 
 import { coachMatchPoints } from "./format";
-import type { EventType, Manager, Match, MatchEvent, Notice, Phase, Player, Position, Squad, Team } from "./types";
+import type { EventType, Manager, Match, MatchEvent, Notice, Phase, Player, Position, ScoringKey, Squad, Team } from "./types";
 
-export const SCORING: Record<EventType, number> = {
+/** Barème par défaut, identique à la migration 0013 (FPL adaptée : gardien et joueur de champ, matchs de 30 min). */
+export const SCORING: Record<ScoringKey, number> = {
   participation: 2,
+  sub_appearance: 1,
   goal: 5,
+  goal_gk: 10,
   assist: 3,
   clean_sheet: 4,
+  clean_sheet_player: 1,
+  saves_3: 1,
+  penalty_save: 5,
+  defensive_contribution: 2,
+  bonus_3: 3,
+  bonus_2: 2,
+  bonus_1: 1,
+  penalty_miss: -2,
+  goals_conceded_2: -1,
   yellow_card: -1,
   red_card: -3,
   own_goal: -2,
   coach_points: 0,
 };
+
+/** Points d'une action pour un poste : la règle « <action>_<poste> » l'emporte, comme le trigger on_match_event. */
+export function rulePoints(scoring: Partial<Record<ScoringKey, number>>, type: EventType, position: Position): number {
+  const specific = scoring[`${type}_${position.toLowerCase()}` as ScoringKey];
+  return specific ?? scoring[type] ?? 0;
+}
 
 export const BUDGET = 35;
 export const MATCH_MINUTES = 30;
@@ -260,7 +278,7 @@ export function buildDemo(now: number): DemoData {
       match_id: m.id,
       player_id: player.id,
       event_type,
-      points_awarded: pointsOverride ?? SCORING[event_type],
+      points_awarded: pointsOverride ?? rulePoints(SCORING, event_type, player.position),
       created_at: m.kickoff_at + minute * MIN,
     });
   const weight: Record<Position, number> = { GK: 0.2, PLAYER: 3, COACH: 0 };
@@ -302,8 +320,11 @@ export function buildDemo(now: number): DemoData {
       sides.forEach((all, side) => {
         const goalsFor = scored[side];
         const goalsAgainst = scored[1 - side];
-        if (goalsAgainst === 0)
-          all.filter((p) => p.position === "GK").forEach((p) => push(m, p, "clean_sheet", MATCH_MINUTES));
+        // Comme finish_match (0013) : clean sheet pour les 5 qui ont joué, -1 par 2 buts encaissés pour le gardien.
+        const played = all.filter((p) => p.position !== "COACH").slice(0, 5);
+        if (goalsAgainst === 0) played.forEach((p) => push(m, p, "clean_sheet", MATCH_MINUTES));
+        for (let i = 0; i < Math.floor(goalsAgainst / 2); i++)
+          played.filter((p) => p.position === "GK").forEach((p) => push(m, p, "goals_conceded_2", MATCH_MINUTES));
         const coachPts = coachMatchPoints(goalsFor, goalsAgainst);
         if (coachPts > 0)
           all.filter((p) => p.position === "COACH").forEach((c) => push(m, c, "coach_points", MATCH_MINUTES, coachPts));

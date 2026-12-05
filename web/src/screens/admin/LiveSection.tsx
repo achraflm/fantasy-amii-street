@@ -5,18 +5,55 @@ import Crest from "@/components/Crest";
 import { CheckIcon, ChevronIcon, UndoIcon } from "@/components/Icons";
 import Jersey from "@/components/Jersey";
 import { liveMinute } from "@/components/MatchRow";
+import { rulePoints } from "@/lib/demo";
 import { EVENT_LABEL, POSITION_SHORT, fmtDay, fmtPoints, fmtTime, shortName } from "@/lib/format";
 import { addEvent, finishMatch, getIndex, removeEvent, startMatch, toast, type AppState } from "@/lib/store";
 import type { EventType, Match, Team } from "@/lib/types";
 import { useNow } from "@/lib/useNow";
 
-// Boutons d'action : une couleur par type pour les reconnaître d'un coup d'œil au bord du terrain.
-const ACTIONS: { type: EventType; tone: string }[] = [
-  { type: "goal", tone: "bg-marker text-black" },
-  { type: "assist", tone: "bg-white/90 text-black" },
-  { type: "yellow_card", tone: "bg-[#ffd21f] text-black" },
-  { type: "red_card", tone: "bg-[#ff5247] text-black" },
-  { type: "own_goal", tone: "bg-spray text-black" },
+// Boutons d'action, groupés comme on les vit au bord du terrain ; une couleur par famille.
+// gkOnly : réservé au gardien (arrêts, penalty arrêté). Clean sheets et buts encaissés sont calculés à la clôture.
+type Action = { type: EventType; tone: string; gkOnly?: boolean; wide?: boolean };
+const ACTION_GROUPS: { title: string; hint?: string; actions: Action[] }[] = [
+  {
+    title: "Attaque",
+    actions: [
+      { type: "goal", tone: "bg-marker text-black", wide: true },
+      { type: "assist", tone: "bg-white/90 text-black" },
+      { type: "penalty_miss", tone: "bg-white/20 text-chalk" },
+    ],
+  },
+  {
+    title: "Gardien",
+    actions: [
+      { type: "saves_3", tone: "bg-sky text-black", gkOnly: true },
+      { type: "penalty_save", tone: "bg-sky text-black", gkOnly: true },
+    ],
+  },
+  {
+    title: "Jeu",
+    actions: [
+      { type: "defensive_contribution", tone: "bg-[#3ddc97] text-black" },
+      { type: "sub_appearance", tone: "bg-white/20 text-chalk" },
+    ],
+  },
+  {
+    title: "Discipline",
+    actions: [
+      { type: "yellow_card", tone: "bg-[#ffd21f] text-black" },
+      { type: "red_card", tone: "bg-[#ff5247] text-black" },
+      { type: "own_goal", tone: "bg-spray text-black", wide: true },
+    ],
+  },
+  {
+    title: "Bonus",
+    hint: "Avant de terminer le match : les 3 meilleurs joueurs.",
+    actions: [
+      { type: "bonus_3", tone: "bg-gradient-to-br from-spray to-marker text-black" },
+      { type: "bonus_2", tone: "bg-gradient-to-br from-spray/80 to-marker/80 text-black" },
+      { type: "bonus_1", tone: "bg-gradient-to-br from-spray/60 to-marker/60 text-black" },
+    ],
+  },
 ];
 
 function MatchButton({ state, match, onOpen }: { state: AppState; match: Match; onOpen: () => void }) {
@@ -190,25 +227,44 @@ function Console({ state, match, onBack }: { state: AppState; match: Match; onBa
           <h2 className="px-1 text-[19px] font-bold tracking-tight">
             2. Choisis l&apos;action{player && <span className="font-medium text-dust"> pour {shortName(player.name)}</span>}
           </h2>
-          <div className="grid grid-cols-2 gap-2.5">
-            {ACTIONS.map((a) => (
-              <button
-                key={a.type}
-                disabled={!player}
-                onClick={() => {
-                  if (!player) return;
-                  addEvent(match.id, player.id, a.type);
-                  toast(`${EVENT_LABEL[a.type]} : ${shortName(player.name)}`);
-                  setPlayerId(null);
-                }}
-                className={`flex min-h-[70px] flex-col items-start justify-center rounded-[22px] px-4 text-left font-bold shadow-[inset_0_1px_0_rgb(255_255_255/0.5)] transition-[transform,opacity] duration-200 ease-[var(--ease-spring)] active:scale-95 disabled:opacity-30 ${a.tone} ${
-                  a.type === "goal" ? "col-span-2" : ""
-                }`}
-              >
-                <span className="text-[17px] leading-tight">{EVENT_LABEL[a.type]}</span>
-                <span className="tabular text-xs font-semibold opacity-65">{fmtPoints(state.scoring[a.type])} pts</span>
-              </button>
+          <div className="space-y-4">
+            {ACTION_GROUPS.map((group) => (
+              <section key={group.title}>
+                <p className="mb-1.5 px-1 text-[13px] font-semibold text-dust">
+                  {group.title}
+                  {group.hint && <span className="font-normal"> · {group.hint}</span>}
+                </p>
+                <div className={`grid gap-2.5 ${group.actions.length === 3 && !group.actions.some((a) => a.wide) ? "grid-cols-3" : "grid-cols-2"}`}>
+                  {group.actions.map((a) => {
+                    const blocked = !player || (a.gkOnly && player.position !== "GK");
+                    const pts = rulePoints(state.scoring, a.type, player?.position ?? (a.gkOnly ? "GK" : "PLAYER"));
+                    return (
+                      <button
+                        key={a.type}
+                        disabled={blocked}
+                        title={a.gkOnly && player && player.position !== "GK" ? "Réservé au gardien" : undefined}
+                        onClick={() => {
+                          if (!player || blocked) return;
+                          addEvent(match.id, player.id, a.type);
+                          toast(`${EVENT_LABEL[a.type]} : ${shortName(player.name)}`);
+                          setPlayerId(null);
+                        }}
+                        className={`flex min-h-[64px] flex-col items-start justify-center rounded-[20px] px-3.5 text-left font-bold shadow-[inset_0_1px_0_rgb(255_255_255/0.4)] transition-[transform,opacity] duration-200 ease-[var(--ease-spring)] active:scale-95 disabled:opacity-30 ${a.tone} ${
+                          a.wide ? "col-span-2" : ""
+                        }`}
+                      >
+                        <span className="text-[15px] leading-tight">{EVENT_LABEL[a.type]}</span>
+                        <span className="tabular text-xs font-semibold opacity-65">{fmtPoints(pts)} pts</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
             ))}
+            <p className="px-1 text-xs text-dust">
+              Clean sheets ({fmtPoints(state.scoring.clean_sheet)} gardien, {fmtPoints(state.scoring.clean_sheet_player)} joueur) et buts encaissés (
+              {fmtPoints(state.scoring.goals_conceded_2)} par 2 pour le gardien) sont comptés automatiquement à la fin du match, pour ceux qui ont joué.
+            </p>
           </div>
         </>
       )}

@@ -4,23 +4,13 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronIcon, DownloadIcon, ShieldIcon, UserIcon } from "@/components/Icons";
 import { BUDGET } from "@/lib/demo";
-import { EVENT_LABEL, fmtPoints } from "@/lib/format";
+import { SCORING_RULES, fmtPoints } from "@/lib/format";
 import { setTeamName, signOut, toast, useStore } from "@/lib/store";
-import type { EventType } from "@/lib/types";
 
 interface InstallPrompt extends Event {
   prompt: () => Promise<void>;
 }
 
-const RULES: [EventType, string][] = [
-  ["participation", "Sur le terrain au coup d'envoi"],
-  ["goal", "But dans le temps réglementaire"],
-  ["assist", "Dernière passe avant un but"],
-  ["clean_sheet", "Aucun but encaissé (gardien)"],
-  ["yellow_card", "Avertissement"],
-  ["red_card", "Expulsion"],
-  ["own_goal", "But contre sa propre équipe"],
-];
 
 // iPhone ou iPad dans Safari, app pas encore installée : Apple ne propose pas de bouton d'installation,
 // il faut passer par le menu Partager.
@@ -170,10 +160,10 @@ export default function ProfileScreen() {
         <table className="card mt-3 w-full overflow-hidden text-sm">
           <caption className="sr-only">Barème des points</caption>
           <tbody>
-            {RULES.map(([type, detail]) => (
+            {SCORING_RULES.map(({ key: type, label, detail }) => (
               <tr key={type} className="border-b border-white/8 last:border-0">
                 <th scope="row" className="px-4 py-3 text-left font-normal">
-                  <span className="block font-semibold">{EVENT_LABEL[type]}</span>
+                  <span className="block font-semibold">{label}</span>
                   <span className="block text-xs text-dust">{detail}</span>
                 </th>
                 <td className={`tabular px-4 text-right font-display text-lg ${state.scoring[type] < 0 ? "text-spray" : "text-marker"}`}>

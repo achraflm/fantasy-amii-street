@@ -18,6 +18,7 @@ Plateforme web (PWA) de Fantasy Football 5vs5 dédiée à l'Arti Street League (
   - `0010_rounds_notifications.sql` : annonce des journées (report automatique de l'équipe précédente sur la nouvelle journée, aussi garanti au coup d'envoi), table `notifications` (Realtime) et abonnements push `push_subscriptions`
   - `0011_fix_coach_ghosts.sql` : nettoyage après une ancienne version de 0004 (entraîneurs dupliqués en joueurs à 0 M, entraîneur enregistré comme gardien, textes mal encodés) ; sans effet sur une base propre
   - `0012_squad_pick_order.sql` : ordre d'enregistrement des joueurs (`pick_order`), pour que l'équipe se réaffiche telle que l'étudiant l'a placée
+  - `0013_fpl_scoring.sql` : barème inspiré de la FPL adapté au 5 contre 5 (but gardien 10 / joueur 5, clean sheet gardien 4 / joueur 1, arrêts, penalties, contributions défensives, bonus 3-2-1, buts encaissés) ; clean sheets et buts encaissés calculés à la clôture pour ceux qui ont joué
 
 ## Déploiement continu (GitHub → Vercel)
 
@@ -45,6 +46,7 @@ Si ton projet Vercel est lié à ce dépôt GitHub, **chaque `git push` sur `mai
    10. `supabase/migrations/0010_rounds_notifications.sql`
    11. `supabase/migrations/0011_fix_coach_ghosts.sql`
    12. `supabase/migrations/0012_squad_pick_order.sql`
+   13. `supabase/migrations/0013_fpl_scoring.sql`
 2. **Configurer l'authentification Google OAuth (étape par étape)** :
    - Dans **Google Cloud Console → APIs & Services → Credentials → Create OAuth client ID (Web application)** :
      - **Authorized JavaScript origins** : `https://<ton-site>.vercel.app` et `http://localhost:3000`

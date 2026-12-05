@@ -6,11 +6,11 @@
 // - Sinon, l'application tourne sur les données de démonstration locales (src/lib/demo.ts).
 
 import { useSyncExternalStore } from "react";
-import { BUDGET, SCORING, buildDemo } from "./demo";
+import { BUDGET, SCORING, buildDemo, rulePoints } from "./demo";
 import { coachMatchPoints } from "./format";
 import { showSystemNotice, subscribeToPush } from "./push";
 import { HAS_SUPABASE, createClient } from "./supabase/client";
-import type { EventType, LeaderboardRow, Manager, Match, MatchEvent, Notice, Phase, Player, Position, Squad, Team, User } from "./types";
+import type { EventType, LeaderboardRow, Manager, Match, MatchEvent, Notice, Phase, Player, Position, ScoringKey, Squad, Team, User } from "./types";
 import type { PhaseImport } from "./schemas";
 
 export interface Toast {
@@ -37,7 +37,7 @@ export interface AppState {
   user: User | null;
   teamName: string;
   /** Barème en vigueur (table scoring_rules). */
-  scoring: Record<EventType, number>;
+  scoring: Record<ScoringKey, number>;
   /** Annonces de journée et rappels, du plus récent au plus ancien. */
   notices: Notice[];
   /** Date de la dernière ouverture de la cloche, sur cet appareil. */
@@ -125,7 +125,7 @@ function initDemo(): AppState {
     squads: saved.squads ?? { p1: demo.defaultSquad, p2: demo.defaultSquad },
     user: saved.user === undefined ? DEMO_USER : saved.user,
     teamName: saved.teamName ?? "Les Mécanos",
-    scoring: saved.scoring ?? SCORING,
+    scoring: { ...SCORING, ...saved.scoring },
     notices: [...demo.notices].sort((a, b) => b.created_at - a.created_at),
     noticesSeenAt: readSeenAt(),
     toast: null,
@@ -350,9 +350,9 @@ export async function refreshSupabaseData() {
     queueMicrotask(() => toast("Impossible de charger les données du tournoi. Réessaie dans un instant.", "error"));
   }
 
-  const scoring: Record<EventType, number> = { ...SCORING };
+  const scoring: Record<ScoringKey, number> = { ...SCORING };
   for (const r of rulesRes.data ?? []) {
-    if (r.event_type in scoring) scoring[r.event_type as EventType] = r.points;
+    if (r.event_type in scoring) scoring[r.event_type as ScoringKey] = r.points;
   }
 
   const teams: Team[] = (teamsRes.data ?? []).map((t) => ({
@@ -548,7 +548,8 @@ export async function saveSquad(phaseId: string, squad: Squad): Promise<{ ok: bo
 
 let eventId = 100_000;
 function makeEvent(match_id: string, player_id: string, event_type: EventType, pointsOverride?: number): MatchEvent {
-  const points = pointsOverride ?? (state?.scoring ?? SCORING)[event_type];
+  const position = state?.players.find((p) => p.id === player_id)?.position ?? "PLAYER";
+  const points = pointsOverride ?? rulePoints(state?.scoring ?? SCORING, event_type, position);
   return { id: `e-${++eventId}`, match_id, player_id, event_type, points_awarded: points, created_at: Date.now() };
 }
 
@@ -628,15 +629,21 @@ export function finishMatch(matchId: string) {
   if (!state) return;
   if (!HAS_SUPABASE) {
     const match = state.matches.find((m) => m.id === matchId);
-    if (!match) return;
+    if (!match || match.status === "finished") return;
     const score = getIndex(state).scores.get(matchId) ?? { home: 0, away: 0 };
     const bonus: MatchEvent[] = [];
-    const award = (teamId: string) =>
-      state!.players
-        .filter((p) => p.team_id === teamId && p.position === "GK")
-        .forEach((p) => bonus.push(makeEvent(matchId, p.id, "clean_sheet")));
-    if (score.away === 0) award(match.home_team_id);
-    if (score.home === 0) award(match.away_team_id);
+    // Comme finish_match (0013) : seuls ceux qui ont joué (titulaires ou entrés en jeu) reçoivent clean sheet et malus.
+    const played = new Set(
+      state.events.filter((e) => e.match_id === matchId && (e.event_type === "participation" || e.event_type === "sub_appearance")).map((e) => e.player_id),
+    );
+    const closeSide = (teamId: string, conceded: number) => {
+      const onPitch = state!.players.filter((p) => p.team_id === teamId && p.position !== "COACH" && played.has(p.id));
+      if (conceded === 0) onPitch.forEach((p) => bonus.push(makeEvent(matchId, p.id, "clean_sheet")));
+      for (let i = 0; i < Math.floor(conceded / 2); i++)
+        onPitch.filter((p) => p.position === "GK").forEach((p) => bonus.push(makeEvent(matchId, p.id, "goals_conceded_2")));
+    };
+    closeSide(match.home_team_id, score.away);
+    closeSide(match.away_team_id, score.home);
 
     const awardCoach = (teamId: string, goalsFor: number, goalsAgainst: number) => {
       const pts = coachMatchPoints(goalsFor, goalsAgainst);
@@ -940,7 +947,7 @@ export async function deletePlayer(playerId: string): Promise<{ ok: boolean; err
 }
 
 /** Modifie le barème. Les actions déjà saisies gardent les points attribués au moment de la saisie. */
-export function setScoring(type: EventType, points: number) {
+export function setScoring(type: ScoringKey, points: number) {
   if (!state) return;
   set({ scoring: { ...state.scoring, [type]: points } });
   if (!HAS_SUPABASE) return;
@@ -955,7 +962,7 @@ export function setScoring(type: EventType, points: number) {
 export function resetScoring() {
   set({ scoring: { ...SCORING } });
   if (!HAS_SUPABASE) return;
-  const rows = (Object.entries(SCORING) as [EventType, number][]).map(([event_type, points]) => ({ event_type, points }));
+  const rows = (Object.entries(SCORING) as [ScoringKey, number][]).filter(([key]) => key !== "coach_points").map(([event_type, points]) => ({ event_type, points }));
   void createClient()
     .from("scoring_rules")
     .upsert(rows)
